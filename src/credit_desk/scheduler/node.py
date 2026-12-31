@@ -1,35 +1,127 @@
-"""Scheduler.
+"""Scheduler: sends the week's moves, each once.
 
-Turns allowed, non-escalated verdicts into scheduled actions, each with an idempotency key so the
-same action is never sent twice, even across a restart (keys are kept in memory).
+Order: limits that go down first (they free funds), then the rest; security where the judge asked
+and none is registered yet; two officer visits to the borrowers where a visit could change the
+call most (not visited in the last two weeks); outlooks in the weeks set in policy.yaml.
+Every write has an idempotency key kept in memory (SQLite), so a repeat tick, a retry or a restart
+never sends a move twice. Escalated moves are held at the old limit.
 """
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
 from ..memory.node import recall, remember
 from ..schemas import ScheduledAction
 from ..state import DeskContext, DeskState
+from ..tools.mcp import Unauthorized
 
 
-def idempotency_key(tick_id: str, subject_id: str, action: str, judgment_id: str) -> str:
-    return hashlib.sha256(f"{tick_id}|{subject_id}|{action}|{judgment_id}".encode()).hexdigest()[:24]
+def idempotency_key(*parts: Any) -> str:
+    return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:24]
+
+
+def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
+    week = state.get("week", 0)
+    tick = f"w{week}"
+    desk = state["desk"]
+    js = {j.subject_id: j for j in state.get("judgments", [])}
+    held = {e.subject_id for e in state.get("escalations", [])}
+    acts: list[ScheduledAction] = []
+    limits = []
+    for v in state.get("verdicts", []):
+        row = desk.row(v.subject_id)
+        old = row.limit if row else None
+        j = js.get(v.subject_id)
+        amount = old if v.subject_id in held else v.amount
+        if amount is None:
+            continue
+        reason = (j.rationale if j else "") or "weekly review"
+        if v.subject_id in held:
+            reason = "held at the current limit for review: " + next(e.reason for e in state["escalations"] if e.subject_id == v.subject_id)
+        elif v.corrected:
+            reason = f"{reason} (corrected by the desk's checks: {v.reason})"
+        limits.append((amount - (old or 0.0), ScheduledAction(
+            action_id=f"{tick}:set_limit:{v.subject_id}", subject_id=v.subject_id, action="set_limit", run_at_tick=tick,
+            idempotency_key=idempotency_key(tick, "set_limit", v.subject_id), amount=float(amount), reason=reason[:500])))
+    acts += [a for _, a in sorted(limits, key=lambda x: x[0])]          # cuts first
+    for bid, j in js.items():
+        if j.ask_security and not recall(ctx, "security", bid):
+            acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",
+                                        run_at_tick=tick, idempotency_key=idempotency_key("ask_security", bid),
+                                        reason=(j.rationale or "risk is rising")[:500]))
+    visits = int((ctx.policy.get("officer") or {}).get("visits_per_week", 2))
+    from ..memory.node import search
+
+    visits -= sum(1 for v in search(ctx, "visits", limit=1000) if int(v.get("week") or -1) == week)
+    cands = []
+    for bid, j in js.items():
+        last = recall(ctx, "visits", bid)
+        if last and week - int(last.get("week") or -99) < 2:
+            continue
+        row = desk.row(bid)
+        if row and any(w in (row.status or "").lower() for w in ("stop", "closed")):
+            continue
+        cands.append((j.visit_value + (0.2 if j.source == "fallback" else 0), bid))
+    for _, bid in sorted(cands, reverse=True)[:max(0, visits)]:
+        acts.append(ScheduledAction(action_id=f"{tick}:send_officer:{bid}", subject_id=bid, action="send_officer",
+                                    run_at_tick=tick, idempotency_key=idempotency_key(tick, "send_officer", bid)))
+    weeks = [int(w) for w in (ctx.policy.get("outlook") or {}).get("weeks", [2, 6, 10])]
+    if week in weeks and js:
+        chances = {bid: round(j.outlook_pct, 1) for bid, j in sorted(js.items())}
+        acts.append(ScheduledAction(action_id=f"{tick}:file_outlook", subject_id="*", action="file_outlook", run_at_tick=tick,
+                                    idempotency_key=idempotency_key(tick, "file_outlook"), args={"chances": chances}))
+    return acts
+
+
+def send(act: ScheduledAction, ctx: DeskContext) -> ScheduledAction:
+    if recall(ctx, "scheduled", act.idempotency_key) is not None:
+        act.result = "already sent"
+        return act
+    kw: dict[str, Any] = {"idempotency_key": act.idempotency_key}
+    if act.action == "set_limit":
+        kw.update(borrower=act.subject_id, limit=act.amount, reason=act.reason)
+    elif act.action == "ask_security":
+        kw.update(borrower=act.subject_id, reason=act.reason)
+    elif act.action == "send_officer":
+        kw.update(borrower=act.subject_id)
+    elif act.action == "file_outlook":
+        kw.update(chances=act.args["chances"])
+    remember(ctx, "scheduled", act.idempotency_key, {"state": "sending", **act.model_dump(exclude={"result"})})
+    try:
+        act.result = ctx.tools.call(act.action, **kw)
+        act.sent = True
+    except Unauthorized:
+        raise
+    except Exception as e:
+        act.error = str(e)[:300]
+        ctx.store.delete((ctx.settings.get("memory", {}).get("namespace", "credit_desk"), "scheduled"), act.idempotency_key)
+        return act
+    remember(ctx, "scheduled", act.idempotency_key, {"state": "sent", **act.model_dump(exclude={"result"})})
+    if act.action == "ask_security":
+        remember(ctx, "security", act.subject_id, {"week": act.run_at_tick})
+    if act.action == "send_officer":
+        remember(ctx, "visits", act.subject_id, {"week": int(act.run_at_tick[1:]), "result": act.result})
+    return act
 
 
 def node(state: DeskState, ctx: DeskContext) -> dict:
-    tick_id = state["tick"].tick_id
-    escalated = {(e.subject_id, e.action) for e in state.get("escalations", [])}
-    amounts = {(a.subject_id, a.action): a.amount for a in state.get("allocations", [])}
-    out = []
-    for v in state.get("verdicts", []):
-        if not v.allowed or v.needs_human or (v.subject_id, v.action) in escalated:
-            continue
-        key = idempotency_key(tick_id, v.subject_id, v.action, v.judgment_id)
-        if recall(ctx, "scheduled", key) is not None:
-            continue
-        act = ScheduledAction(action_id=key, subject_id=v.subject_id, action=v.action,
-                              run_at_tick=tick_id,  # TODO: later ticks from settings.tick.length
-                              idempotency_key=key, amount=amounts.get((v.subject_id, v.action)))
-        remember(ctx, "scheduled", key, act.model_dump())
-        out.append(act)
-    return {"scheduled": out}
+    if state.get("skip") or not state.get("desk"):
+        return {"scheduled": []}
+    acts = plan(state, ctx)
+    errors = []
+    done = []
+    for a in acts:
+        try:
+            done.append(send(a, ctx))
+        except Unauthorized as e:
+            errors.append(f"scheduler: {e}; stopped sending")
+            break
+        if a.error:
+            errors.append(f"scheduler: {a.action} {a.subject_id}: {a.error}")
+    if ctx.runlog:
+        ctx.runlog.write_week(state.get("week", 0), "scheduler.json", [a.model_dump() for a in done])
+    out: dict = {"scheduled": done}
+    if errors:
+        out["errors"] = errors
+    return out

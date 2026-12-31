@@ -1,53 +1,58 @@
-"""The whole desk: the graph compiles, runs a tick end to end, and the add-ons change nothing when off."""
+"""The whole desk on the fake desk: compiles in order, plays a quarter inside the rules, and the
+add-ons change nothing when off."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from langgraph.store.memory import InMemoryStore
-
-from credit_desk.graph import ORDER, build_graph, make_context, run_tick
-from credit_desk.main import load_ticks
-from replay.bench import run_case
-
-ROOT = Path(__file__).resolve().parents[1]
-CASE = ROOT / "replay" / "cases" / "two-records-disagree.json"
+from credit_desk.graph import ORDER, build_graph, make_context
+from credit_desk.main import play_local
 
 
 def test_graph_compiles_with_every_part_in_order(ctx):
-    app = build_graph(ctx)
-    nodes = [n for n in app.get_graph().nodes if not n.startswith("__")]
+    nodes = [n for n in build_graph(ctx).get_graph().nodes if not n.startswith("__")]
     assert nodes == [name for name, _ in ORDER]
     assert nodes.index("guard") + 1 == nodes.index("escalation")
 
 
-def test_empty_tick_runs(ctx):
-    out = run_tick(build_graph(ctx), load_ticks(ROOT / "replay/cases/empty-tick.json")[0])
-    assert out["scheduled"] == [] and out["errors"] == []
+def test_a_quarter_without_a_model_stays_inside_funds_and_the_cap(tmp_path: Path):
+    score = play_local(7, use_model=False, runs_dir=tmp_path, quiet=True)
+    run = tmp_path / "local-seed7-nomodel"
+    for w in range(1, 14):
+        alloc = json.loads((run / f"week-{w:02d}" / "allocator.json").read_text())
+        assert alloc["in_use_after"] <= alloc["funds"]
+        guard = json.loads((run / f"week-{w:02d}" / "guard.json").read_text())
+        for v in guard["verdicts"]:
+            assert v["amount"] <= guard["cap"] + 1 or v["amount"] <= max(v["proposed"] or 0, 0)
+    assert score["in_use"] <= score["funds"]
+    assert (run / "valuation.json").exists() and (run / "steps.jsonl").exists()
 
 
-def test_case_runs_without_a_model(ctx):
-    out = run_tick(build_graph(ctx), load_ticks(CASE)[0])
-    assert [e.event_id for e in out["events"]] == ["rec-1", "rec-2"]
-    assert len(out["discrepancies"]) == 1
-    assert out["errors"] == ["judge: no model client, cases left undecided"]
+def _quarter_with(tmp_path, fake_llm, settings_features):
+    from langgraph.store.memory import InMemoryStore
+
+    from credit_desk.runner import DeskRunner
+    from credit_desk.schemas import TickInput
+    from credit_desk.settings import load_settings
+    from credit_desk.tools import FakeDesk
+
+    s = load_settings()
+    s["features"] = settings_features
+    llm = fake_llm(fn=lambda u: {"decision": "hold", "proposed_limit": (u["desk_row"] or {}).get("limit") or 0,
+                                 "ask_security": False, "outlook_pct": 10, "visit_value": 0.3, "rationale": "Hold.",
+                                 "cited_record_ids": u["record_ids_you_may_cite"][:2], "confidence": 0.7,
+                                 "borrower_explanation": "Nothing changed."})
+    desk = FakeDesk(seed=3)
+    r = DeskRunner("x", desk, llm=llm, settings=s, store=InMemoryStore(), data_dir=tmp_path, runs_dir=tmp_path)
+    r.open()
+    for w in range(1, 4):
+        desk.advance()
+        r.work(TickInput(tick_id=f"w{w}", week=w))
+    return [c for c in desk.calls if c[0] != "read_page"], llm
 
 
-def _run_with(settings, fake_llm, override_log, explain):
-    s = {**settings, "features": {"override_log": override_log, "borrower_explanation": explain}}
-    llm = fake_llm([{"decision": "review", "rationale": "", "cited_record_ids": ["rec-1"], "confidence": 0.8}])
-    ctx = make_context(s, store=InMemoryStore(), llm=llm)
-    out = run_tick(build_graph(ctx), load_ticks(CASE)[0])
-    return out, llm
-
-
-def test_addons_off_leave_core_path_unchanged(settings, fake_llm):
-    out, llm = _run_with(settings, fake_llm, False, False)
-    assert "overrides" not in out
-    assert all(j.borrower_explanation is None for j in out["judgments"])
-    assert "borrower_explanation" not in llm.calls[0]["schema"]["properties"]
-    assert [(a.subject_id, a.action) for a in out["scheduled"]] == [("S1", "review")]
-
-
-def test_bench_runs_a_case():
-    res = run_case(CASE)
-    assert res[0]["tick"] == "t1" and res[0]["scheduled"] == []
+def test_addons_off_leave_the_core_path_unchanged(tmp_path, fake_llm):
+    calls_off, llm_off = _quarter_with(tmp_path / "a", fake_llm, {"override_log": False, "borrower_explanation": False})
+    assert all("borrower_explanation" not in c["schema"]["properties"] for c in llm_off.calls)
+    calls_off2, _ = _quarter_with(tmp_path / "b", fake_llm, {})
+    assert calls_off == calls_off2

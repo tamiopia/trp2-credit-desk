@@ -1,11 +1,12 @@
 """LangGraph wiring. The only place the parts meet.
 
-Order per tick:
+Order per weekly tick:
   intake -> facts -> reconciler -> chains -> zombie -> judge -> allocator -> guard
          -> escalation -> scheduler -> memory -> END
 
-Every node has the same shape, node(state, ctx) -> dict of its own keys. Each one runs inside a
-tracing span, and any model cost it returns is logged to Langfuse (when tracing is on).
+Every node has the same shape, node(state, ctx) -> dict of its own keys. A repeat tick is marked
+by intake and every later node does nothing. Each node runs inside a tracing span; any model cost
+it returns goes to Langfuse (when on) and to the run's cost.jsonl.
 """
 from __future__ import annotations
 
@@ -35,12 +36,12 @@ ORDER: list[tuple[str, Callable[[DeskState, DeskContext], dict]]] = [
 ]
 
 
-def make_context(settings: dict[str, Any] | None = None, *, store: BaseStore | None = None,
-                 llm: Any = None, tools: Any = None, tracer: Any = None) -> DeskContext:
+def make_context(settings: dict[str, Any] | None = None, *, store: BaseStore | None = None, llm: Any = None,
+                 tools: Any = None, tracer: Any = None, runlog: Any = None) -> DeskContext:
     settings = load_settings() if settings is None else settings
     return DeskContext(settings=settings, policy=load_policy(), escalation=load_escalation(),
-                       store=store or InMemoryStore(), llm=llm, tools=tools,
-                       tracer=tracer or Tracer(settings))
+                       store=store or InMemoryStore(), llm=llm, tools=tools, tracer=tracer or Tracer(settings),
+                       runlog=runlog)
 
 
 def _wrap(name: str, fn: Callable[[DeskState, DeskContext], dict], ctx: DeskContext):
@@ -49,6 +50,11 @@ def _wrap(name: str, fn: Callable[[DeskState, DeskContext], dict], ctx: DeskCont
             out = fn(state, ctx)
         if out.get("costs"):
             ctx.tracer.log_costs(out["costs"])
+            if ctx.runlog:
+                for c in out["costs"]:
+                    ctx.runlog.append("cost.jsonl", {"week": state.get("week"), **c.model_dump()})
+        if ctx.runlog and out.get("errors"):
+            ctx.runlog.step(name, errors=out["errors"])
         return out
 
     run.__name__ = f"{name}_node"
@@ -67,5 +73,4 @@ def build_graph(ctx: DeskContext, checkpointer: Any = None):
 
 
 def run_tick(app, tick, ledger=None) -> DeskState:
-    """Run one tick. Pass the previous tick's ledger to keep one running ledger."""
     return app.invoke({"tick": tick, "ledger": list(ledger or []), "costs": [], "errors": []})

@@ -6,20 +6,35 @@ from pydantic import BaseModel, Field
 
 
 class Fact(BaseModel):
-    """One field about one subject, always tied to the records it came from."""
+    """One field about one borrower, always tied to the record it came from."""
 
     fact_id: str
     subject_id: str
     field: str
     value: Any = None
     record_ids: list[str] = Field(default_factory=list)
-    source: Literal["record", "notes_reader"] = "record"
+    source: Literal["desk", "statement", "file", "officer", "notes_reader", "record"] = "record"
+    week: int | None = None
 
 
 class NoteReading(BaseModel):
-    """What the notes reader took from one officer visit note: fixed fields and record ids only."""
+    """What the notes reader took from one officer visit: fixed fields and record ids only."""
 
     note_id: str
     subject_id: str
     fields: dict[str, Any] = Field(default_factory=dict)
+    record_ids: list[str] = Field(default_factory=list)
+
+
+class Signals(BaseModel):
+    """Numbers the code works out from one borrower's statement. The model never computes these."""
+
+    subject_id: str
+    weeks_seen: int = 0
+    inflow_recent: float | None = None      # mean weekly inflow, last 4 weeks
+    inflow_earlier: float | None = None     # mean weekly inflow, the 4 weeks before
+    inflow_trend_pct: float | None = None   # recent vs earlier, in percent
+    drawn_change: float | None = None       # drawn now minus drawn 4 weeks ago
+    headroom: float | None = None           # limit minus drawn
+    use_pct: float | None = None            # drawn as % of limit
     record_ids: list[str] = Field(default_factory=list)

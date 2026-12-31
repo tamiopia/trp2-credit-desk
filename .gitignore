@@ -1,9 +1,12 @@
-# secrets
+# secrets and local state (the session token lives only in data/)
 .env
+data/
 
-# run logs and traces
-runs/*
-!runs/.gitkeep
+# local and bench runs (real Sim Hours runs go in runs/<run_id>/ and are kept)
+runs/bench/
+runs/local-*/
+runs/bench-*.json
+runs/*/week-*/raw/
 
 # python
 __pycache__/

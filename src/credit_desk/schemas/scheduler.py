@@ -1,12 +1,19 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Any
+
+from pydantic import BaseModel, Field
 
 
 class ScheduledAction(BaseModel):
     action_id: str
     subject_id: str
-    action: str
+    action: str                 # set_limit | ask_security | send_officer | file_outlook
     run_at_tick: str
     idempotency_key: str
     amount: float | None = None
+    reason: str = ""
+    args: dict[str, Any] = Field(default_factory=dict)
+    sent: bool = False
+    result: Any = None
+    error: str | None = None

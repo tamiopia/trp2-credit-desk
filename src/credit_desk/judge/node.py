@@ -1,15 +1,19 @@
-"""Judge (the main model).
+"""Judge (the main model), one borrower at a time.
 
-Builds one case per subject that needs a decision (open discrepancies, zombie flags, ready or broken
-chain steps), asks the main model, and keeps only answers that cite record ids from the case.
-
-The decision list is not written yet (TODO from the brief), so any decision string is accepted.
+Each borrower gets its own slice: its desk row, the signals worked out in code, its statement's
+last weeks, its file (trimmed), settled disagreements, zombie flags, its chain neighbours, last
+week's note from memory, what the officer saw, and the handbook. The funds total and other
+borrowers' raw records are kept out. The model answers in a strict schema; an answer that cites no
+record id from the slice is dropped. When the model is missing or fails, the code holds the limit
+(never raises) and uses the base rate for the outlook.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from ..memory.node import recall
 from ..schemas import CallCost, Judgment
 from ..settings import feature, load_prompt
 from ..state import DeskContext, DeskState
@@ -18,62 +22,138 @@ from . import explain
 BASE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["decision", "rationale", "cited_record_ids", "confidence"],
+    "required": ["decision", "proposed_limit", "ask_security", "outlook_pct", "visit_value", "rationale",
+                 "cited_record_ids", "confidence"],
     "properties": {
-        "decision": {"type": "string"},
+        "decision": {"type": "string", "enum": ["raise", "hold", "cut"]},
+        "proposed_limit": {"type": "number"},
+        "ask_security": {"type": "boolean"},
+        "outlook_pct": {"type": "number"},
+        "visit_value": {"type": "number"},
         "rationale": {"type": "string"},
         "cited_record_ids": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": "number"},
     },
 }
+STOPPED_WORDS = ("stop", "closed", "default", "ceased", "insolv")
 
 
-def build_cases(state: DeskState) -> dict[str, dict[str, Any]]:
-    cases: dict[str, dict[str, Any]] = defaultdict(lambda: {"discrepancies": [], "zombies": [], "chain_steps": [], "record_ids": set()})
-    for d in state.get("discrepancies", []):
-        if d.status == "open":
-            cases[d.subject_id]["discrepancies"].append(d.model_dump())
-            cases[d.subject_id]["record_ids"].update(d.record_ids)
-    for z in state.get("zombies", []):
-        cases[z.subject_id]["zombies"].append(z.model_dump())
-        cases[z.subject_id]["record_ids"].update(z.record_ids)
-    for s in state.get("chain_steps", []):
-        if s.status in ("ready", "broken"):
-            cases[s.subject_id]["chain_steps"].append(s.model_dump())
-    return dict(cases)
+def _trim(obj: Any, n: int) -> str:
+    s = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, default=str)
+    return s if len(s) <= n else s[:n] + " ...(cut)"
+
+
+def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, Any], list[str]]:
+    desk = state["desk"]
+    row = desk.row(bid)
+    week = state.get("week", 0)
+    sig = next((s for s in state.get("signals", []) if s.subject_id == bid), None)
+    rec = (state.get("records") or {}).get(bid, {})
+    from ..facts.node import statement_series
+
+    series = statement_series(rec.get("statement"))[-8:]
+    links = [l for l in state.get("links", []) if l.subject_id == bid or l.other == bid]
+    neigh = {}
+    for l in links:
+        other = l.other if l.subject_id == bid else l.subject_id
+        s2 = next((s for s in state.get("signals", []) if s.subject_id == other), None)
+        r2 = desk.row(other)
+        if r2 or s2:
+            neigh[other] = {"kind": l.kind, "limit": r2.limit if r2 else None, "drawn": r2.drawn if r2 else None,
+                            "inflow_trend_pct": s2.inflow_trend_pct if s2 else None}
+        else:
+            neigh[other] = {"kind": l.kind, "outside_party": True}
+    group = next((g.members for g in state.get("groups", []) if bid in g.members), [])
+    pages = state.get("pages") or {}
+    visit = recall(ctx, "visits", bid)
+    ids = [desk.record_id, f"statement:{bid}:w{week}", f"file:{bid}", "page:handbook", "page:closed-files", "page:market"]
+    if visit:
+        ids.append(f"visit:{bid}:w{visit.get('week')}")
+    case = {
+        "borrower_id": bid, "week": week, "unit": "same unit as the desk (thousand birr)",
+        "desk_row": row.model_dump(exclude={"extra"}) if row else None,
+        "signals": sig.model_dump() if sig else None,
+        "statement_last_weeks": series,
+        "file": _trim(rec.get("file"), 1800),
+        "settled_disagreements": [d.model_dump() for d in state.get("discrepancies", []) if d.subject_id == bid],
+        "zombie_flags": [z.reason for z in state.get("zombies", []) if z.subject_id == bid],
+        "neighbours": neigh, "group_members": group,
+        "last_week_note": recall(ctx, "notes", bid),
+        "officer_visit": {"week": visit.get("week"), "seen": _trim(visit.get("result"), 800)} if visit else None,
+        "officer_reading": next((n.fields for n in state.get("notes", []) if n.subject_id == bid), None),
+        "handbook": _trim(pages.get("handbook"), 3000),
+        "closed_files": _trim(pages.get("closed-files"), 1200),
+        "market": _trim(pages.get("market"), 1200),
+        "record_ids_you_may_cite": ids,
+    }
+    return case, ids
+
+
+def fallback(bid: str, row: Any, zombies: list, ctx: DeskContext, week: int, why: str) -> Judgment:
+    base = float((ctx.policy.get("outlook") or {}).get("base_rate_pct", 15))
+    stopped = bool(row and any(w in (row.status or "").lower() for w in STOPPED_WORDS))
+    flags = [z for z in zombies if z.subject_id == bid]
+    outlook = 99.0 if stopped else min(95.0, base + 20 * len(flags))
+    limit = row.limit if row else None
+    decision = "hold"
+    if (stopped or flags) and row and row.drawn is not None and row.limit is not None and row.limit > row.drawn:
+        limit, decision = row.drawn, "cut"     # free the unused headroom; never below drawn
+    return Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid, decision=decision, proposed_limit=limit,
+                    ask_security=bool(flags) or stopped, outlook_pct=outlook, visit_value=0.5 if flags else 0.2,
+                    rationale=f"code hold: {why}", cited_record_ids=[f"desk:w{week}"], confidence=0.3, source="fallback")
+
+
+def _judge_one(state: DeskState, ctx: DeskContext, bid: str, schema: dict, model: str, with_explain: bool):
+    desk = state["desk"]
+    row = desk.row(bid)
+    week = state.get("week", 0)
+    zombies = state.get("zombies", [])
+    if row and any(w in (row.status or "").lower() for w in STOPPED_WORDS):
+        return fallback(bid, row, zombies, ctx, week, "the desk shows it stopped trading"), None, None
+    if ctx.llm is None:
+        return fallback(bid, row, zombies, ctx, week, "no model client"), None, "judge: no model client, held in code"
+    case, allowed = build_case(state, bid, ctx)
+    try:
+        res = ctx.llm.complete_json(model=model, system=load_prompt("judge"), user=case, schema=schema, name="judgment")
+    except Exception as e:
+        return fallback(bid, row, zombies, ctx, week, f"model failed: {str(e)[:120]}"), None, f"judge: {bid}: {e}"
+    cost = CallCost(part="judge", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out, cost_usd=res.cost_usd)
+    d = res.data
+    cited = [r for r in d.get("cited_record_ids", []) if r in allowed]
+    if not cited:
+        return (fallback(bid, row, zombies, ctx, week, "model cited no record from the case"), cost,
+                f"judge: {bid}: answer cited no record ids from the case, held in code")
+    try:
+        lim = float(d.get("proposed_limit"))
+    except (TypeError, ValueError):
+        lim = row.limit if row else None
+    j = Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid,
+                 decision=d.get("decision") if d.get("decision") in ("raise", "hold", "cut") else "hold",
+                 proposed_limit=max(0.0, lim) if lim is not None else None, ask_security=bool(d.get("ask_security")),
+                 outlook_pct=min(100.0, max(0.0, float(d.get("outlook_pct") or 0))),
+                 visit_value=min(1.0, max(0.0, float(d.get("visit_value") or 0))),
+                 rationale=str(d.get("rationale", ""))[:600], cited_record_ids=cited,
+                 confidence=min(1.0, max(0.0, float(d.get("confidence") or 0))))
+    if with_explain:
+        j.borrower_explanation = explain.clean(d.get("borrower_explanation", ""), allowed)
+    return j, cost, None
 
 
 def node(state: DeskState, ctx: DeskContext) -> dict:
-    cases = build_cases(state)
-    if not cases:
+    if state.get("skip") or not state.get("desk"):
         return {"judgments": []}
-    if ctx.llm is None:
-        return {"judgments": [], "errors": ["judge: no model client, cases left undecided"]}
     with_explain = feature(ctx.settings, "borrower_explanation")
     schema = explain.extend_schema(BASE_SCHEMA) if with_explain else BASE_SCHEMA
     model = ctx.settings.get("models", {}).get("judge", "groq:openai/gpt-oss-120b")
-    tick_id = state["tick"].tick_id
-    judgments, costs, errors = [], [], []
-    for subject, case in sorted(cases.items()):
-        allowed = sorted(case.pop("record_ids"))
-        try:
-            res = ctx.llm.complete_json(model=model, system=load_prompt("judge"),
-                                        user={"subject_id": subject, "case": case, "record_ids": allowed},
-                                        schema=schema, name="judgment")
-        except Exception as e:
-            errors.append(f"judge: {subject}: {e}")
-            continue
-        costs.append(CallCost(part="judge", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out, cost_usd=res.cost_usd))
-        cited = [r for r in res.data.get("cited_record_ids", []) if r in allowed]
-        if not cited:
-            errors.append(f"judge: {subject}: answer cited no record ids from the case, dropped")
-            continue
-        j = Judgment(judgment_id=f"{tick_id}:{subject}", subject_id=subject, decision=str(res.data.get("decision", "")),
-                     rationale=str(res.data.get("rationale", "")), cited_record_ids=cited,
-                     confidence=min(1.0, max(0.0, float(res.data.get("confidence", 0) or 0))))
-        if with_explain:
-            j.borrower_explanation = explain.clean(res.data.get("borrower_explanation", ""), allowed)
-        judgments.append(j)
+    bids = [b.borrower_id for b in state["desk"].borrowers]
+    workers = int((ctx.settings.get("llm") or {}).get("parallel", 4))
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        results = list(pool.map(lambda b: _judge_one(state, ctx, b, schema, model, with_explain), bids))
+    judgments = [r[0] for r in results]
+    costs = [r[1] for r in results if r[1]]
+    errors = [r[2] for r in results if r[2]]
+    if ctx.runlog:
+        ctx.runlog.write_week(state.get("week", 0), "judge.json", [j.model_dump() for j in judgments])
     out: dict[str, Any] = {"judgments": judgments}
     if costs:
         out["costs"] = costs

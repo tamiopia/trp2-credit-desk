@@ -1,37 +1,108 @@
-"""Fact builder.
+"""Fact builder (with the reader).
 
-Turns new events into facts tied to record ids. Structured records map straight to facts in code.
-Officer visit notes go through the small notes reader (notes_reader.py) for fixed fields only.
+Reads the week (reader.py), then turns records into facts tied to record ids, and works out each
+borrower's signals from its statement in code. Officer visit notes from last week go through the
+small notes reader (notes_reader.py) for fixed fields only.
 """
 from __future__ import annotations
 
-from ..schemas import Fact
-from ..state import DeskContext, DeskState
-from .notes_reader import read_note
+from typing import Any
 
-# TODO: set the event kinds from the world's data. These are placeholders.
-NOTE_KINDS = {"visit_note"}
+from ..memory.node import recall
+from ..schemas import DeskSnapshot, Fact, RawEvent, Signals
+from ..state import DeskContext, DeskState
+from . import shape
+from .notes_reader import read_note
+from .reader import read_week
+
+
+def statement_series(raw: Any) -> list[dict[str, float]]:
+    out = []
+    for row in shape.find_series(raw):
+        wk, wk_k = shape.get_num(row, "week")
+        inflow, in_k = shape.get_num(row, "inflow", exclude=[wk_k])
+        outflow, _ = shape.get_num(row, "outflow", exclude=[wk_k, in_k])
+        drawn, _ = shape.get_num(row, "drawn", exclude=[wk_k])
+        out.append({"week": wk, "in": inflow, "out": outflow, "drawn": drawn})
+    return sorted(out, key=lambda r: (r["week"] is None, r["week"]))
+
+
+def _mean(xs: list[float]) -> float | None:
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs) if xs else None
+
+
+def signals_for(bid: str, series: list[dict], limit: float | None, drawn: float | None, rec_id: str) -> Signals:
+    ins = [r["in"] for r in series]
+    recent, earlier = _mean(ins[-4:]), _mean(ins[-8:-4])
+    trend = round((recent - earlier) / earlier * 100, 1) if recent is not None and earlier else None
+    drawns = [r["drawn"] for r in series if r["drawn"] is not None]
+    dchg = round(drawns[-1] - drawns[-5], 1) if len(drawns) >= 5 else None
+    head = round(limit - drawn, 1) if limit is not None and drawn is not None else None
+    use = round(drawn / limit * 100, 1) if limit and drawn is not None else None
+    return Signals(subject_id=bid, weeks_seen=len(series), inflow_recent=recent and round(recent, 1),
+                   inflow_earlier=earlier and round(earlier, 1), inflow_trend_pct=trend, drawn_change=dchg,
+                   headroom=head, use_pct=use, record_ids=[rec_id])
 
 
 def node(state: DeskState, ctx: DeskContext) -> dict:
+    if state.get("skip"):
+        return {}
+    if state["tick"].final:                 # the valuation tick: record who stopped trading, decide nothing
+        from .reader import parse_desk
+
+        raw = ctx.tools.call("read_desk")
+        desk = parse_desk(raw)
+        if ctx.runlog:
+            ctx.runlog.write_json("valuation.json", {"desk": raw, "borrowers": [b.model_dump() for b in desk.borrowers]})
+        return {"desk": desk, "skip": True}
+    week_hint = state.get("week") or state["tick"].week
+    pages_have = recall(ctx, "pages", "all")
+    got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have)
+    desk: DeskSnapshot = got["desk"]
+    week = got["week"]
     facts: list[Fact] = []
-    notes = []
-    costs = []
-    for ev in state.get("events", []):
-        if ev.kind in NOTE_KINDS:
+    sigs: list[Signals] = []
+    notes, costs = [], []
+    for b in desk.borrowers:
+        bid = b.borrower_id
+        if b.limit is not None:
+            facts.append(Fact(fact_id=f"{bid}:limit:desk", subject_id=bid, field="limit", value=b.limit,
+                              record_ids=[desk.record_id], source="desk", week=week))
+        if b.drawn is not None:
+            facts.append(Fact(fact_id=f"{bid}:drawn:desk", subject_id=bid, field="drawn", value=b.drawn,
+                              record_ids=[desk.record_id], source="desk", week=week))
+        rec = got["records"].get(bid, {})
+        st_id = f"statement:{bid}:w{week}"
+        series = statement_series(rec.get("statement"))
+        if series and series[-1]["drawn"] is not None:
+            facts.append(Fact(fact_id=f"{bid}:drawn:statement", subject_id=bid, field="drawn",
+                              value=series[-1]["drawn"], record_ids=[st_id], source="statement", week=week))
+        file_raw = rec.get("file") if isinstance(rec.get("file"), dict) else {}
+        f_drawn, _ = shape.get_num(file_raw, "drawn")
+        if f_drawn is not None:
+            facts.append(Fact(fact_id=f"{bid}:drawn:file", subject_id=bid, field="drawn", value=f_drawn,
+                              record_ids=[f"file:{bid}"], source="file", week=week))
+        sigs.append(signals_for(bid, series, b.limit, b.drawn, st_id))
+        visit = recall(ctx, "visits", bid)
+        if visit and visit.get("week") == week - 1:
+            ev = RawEvent(event_id=f"visit:{bid}:w{visit['week']}", kind="visit_note", subject_id=bid,
+                          payload={"text": shape.to_text(visit.get("result"))})
             reading, cost = read_note(ev, ctx)
             notes.append(reading)
             if cost:
                 costs.append(cost)
             for name, value in reading.fields.items():
-                facts.append(Fact(fact_id=f"{ev.event_id}:{name}", subject_id=reading.subject_id, field=name,
-                                  value=value, record_ids=reading.record_ids or [ev.event_id], source="notes_reader"))
-            continue
-        # TODO: map the world's record shapes. For now, a payload "fields" dict becomes one fact per field.
-        for name, value in (ev.payload.get("fields") or {}).items():
-            facts.append(Fact(fact_id=f"{ev.event_id}:{name}", subject_id=ev.subject_id or "", field=name,
-                              value=value, record_ids=[ev.event_id]))
-    out = {"facts": facts, "notes": notes}
+                facts.append(Fact(fact_id=f"{bid}:{name}:officer", subject_id=bid, field=name, value=value,
+                                  record_ids=reading.record_ids, source="notes_reader", week=week))
+    from ..memory.node import remember
+
+    remember(ctx, "pages", "all", {k: v for k, v in got["pages"].items() if k != "market"})
+    if ctx.runlog:
+        ctx.runlog.write_week(week, "facts.json", {"signals": [s.model_dump() for s in sigs],
+                                                   "facts": [f.model_dump() for f in facts]})
+    out: dict = {"desk": desk, "week": week, "pages": got["pages"], "records": got["records"],
+                 "facts": facts, "signals": sigs, "notes": notes}
     if costs:
         out["costs"] = costs
     return out

@@ -11,8 +11,14 @@ from ..schemas import CallCost, NoteReading, RawEvent
 from ..settings import load_prompt
 from ..state import DeskContext
 
-# TODO: fill from the Week 4 brief. While empty, no model call is made.
-NOTE_FIELDS: list[str] = []
+# Fixed fields: what an officer can see on a visit, in words any business has. Nothing world-specific.
+NOTE_FIELDS: list[str] = [
+    "trading_normally",        # true / false / null
+    "stock_level",             # "full" / "normal" / "low" / "empty" / null
+    "customers_paying_late",   # true / false / null
+    "staff_or_wages_problem",  # true / false / null
+    "closed",                  # true / false / null
+]
 
 
 def note_schema(fields: list[str]) -> dict[str, Any]:
@@ -25,7 +31,7 @@ def note_schema(fields: list[str]) -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": False,
                 "required": fields,
-                "properties": {f: {"type": ["string", "number", "boolean", "null"]} for f in fields},
+                "properties": {f: {"type": ["string", "boolean", "null"]} for f in fields},
             },
             "record_ids": {"type": "array", "items": {"type": "string"}},
         },
@@ -39,15 +45,16 @@ def read_note(note: RawEvent, ctx: DeskContext, fields: list[str] | None = None)
     if not fields or ctx.llm is None:
         return reading, None
     model = ctx.settings.get("models", {}).get("notes_reader", "groq:openai/gpt-oss-20b")
-    res = ctx.llm.complete_json(
-        model=model,
-        system=load_prompt("notes_reader"),
-        user={"note": note.payload.get("text", ""), "fields": fields, "record_ids": allowed_ids},
-        schema=note_schema(fields),
-        name="note_reading",
-    )
+    try:
+        res = ctx.llm.complete_json(
+            model=model, system=load_prompt("notes_reader"),
+            user={"note": note.payload.get("text", ""), "fields": fields, "record_ids": allowed_ids},
+            schema=note_schema(fields), name="note_reading")
+    except Exception:
+        return reading, None
     got = res.data.get("fields", {}) or {}
     reading.fields = {k: v for k, v in got.items() if k in fields and v is not None}
-    reading.record_ids = [r for r in res.data.get("record_ids", []) if r in allowed_ids]
-    cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out, cost_usd=res.cost_usd)
+    reading.record_ids = [r for r in res.data.get("record_ids", []) if r in allowed_ids] or [note.event_id]
+    cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out,
+                    cost_usd=res.cost_usd)
     return reading, cost

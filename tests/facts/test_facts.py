@@ -1,25 +1,30 @@
-from conftest import ev, tick
+import pytest
 
-from credit_desk.facts import node
+from conftest import ev
+from credit_desk.facts.node import statement_series
 from credit_desk.facts.notes_reader import read_note
+from credit_desk.facts.reader import parse_desk
+from credit_desk.tools import FakeDesk
 
 
-def test_record_fields_become_facts_with_record_ids(ctx):
-    out = node({"tick": tick(), "events": [ev("r1", fields={"status": "active"})]}, ctx)
-    assert len(out["facts"]) == 1
-    f = out["facts"][0]
-    assert (f.subject_id, f.field, f.value, f.record_ids) == ("S1", "status", "active", ["r1"])
-
-
-def test_notes_reader_makes_no_call_while_fields_are_empty(ctx, fake_llm):
-    ctx.llm = fake_llm()
-    reading, cost = read_note(ev("n1", kind="visit_note", text="hello"), ctx)
-    assert reading.fields == {} and cost is None and ctx.llm.calls == []
+@pytest.mark.parametrize("style", ["a", "b"])
+def test_desk_and_statement_read_by_shape_in_two_spellings(style):
+    d = FakeDesk(seed=2, key_style=style)
+    d.advance()
+    snap = parse_desk(d.call("read_desk"))
+    assert len(snap.borrowers) == 10 and snap.funds == d.funds and snap.week == 1
+    assert all(b.limit and b.drawn is not None for b in snap.borrowers)
+    rows = statement_series(d.call("read_statement", borrower="B01"))
+    assert len(rows) == 9 and all(r["in"] is not None and r["drawn"] is not None for r in rows)
 
 
 def test_notes_reader_keeps_only_fixed_fields_and_given_ids(ctx, fake_llm):
-    ctx.llm = fake_llm([{"fields": {"visited": True, "mood": "bad"}, "record_ids": ["n1", "made-up"]}])
-    reading, cost = read_note(ev("n1", kind="visit_note", text="x"), ctx, fields=["visited"])
-    assert reading.fields == {"visited": True}
-    assert reading.record_ids == ["n1"]
-    assert cost is not None and cost.part == "notes_reader"
+    ctx.llm = fake_llm([{"fields": {"trading_normally": False, "mood": "bad"}, "record_ids": ["n1", "made-up"]}])
+    reading, cost = read_note(ev("n1", kind="visit_note", text="x"), ctx)
+    assert reading.fields == {"trading_normally": False}
+    assert reading.record_ids == ["n1"] and cost.part == "notes_reader"
+
+
+def test_notes_reader_without_model_makes_no_call(ctx):
+    reading, cost = read_note(ev("n1", kind="visit_note", text="x"), ctx)
+    assert reading.fields == {} and cost is None
