@@ -10,7 +10,12 @@ cp .env.example .env                                  # he fills GROQ_API_KEY, S
 He types the secrets himself. Never print `.env`.
 
 ## 2. A practice run
-1. Sim Hours → My agents → Endpoints: register the endpoint (relay), as in Week 3.
+0. `credit-desk preflight`: every line "ok" before spending a run (env vars, config, one tiny model
+   call, the relay answers). It prints no secret.
+1. Sim Hours → My agents → Endpoints: his Week 3 relay endpoint "market" (operator 1.0.0) is active
+   and can start the Credit Desk practice (credit-desk-practice v1.1.0; on Dec 31 Sim Hours listed
+   20 practice attempts plus a 3-attempt practice assignment, best run counts). Reuse it: its relay
+   key is the one from Week 3. Run ONE desk per relay, so stop the Week 3 agent first.
 2. Start the desk and keep it running: `credit-desk run | tee agent.log` (PowerShell: `| Tee-Object agent.log`).
 3. Check health and Check contract on the endpoint card. If Check contract fails, read the
    failing field in its report, fix `intake/frontdoor.py` only for that shape, test, retry.
@@ -22,7 +27,9 @@ He types the secrets himself. Never print `.env`.
    the same for his own ended runs.
 
 ## 3. Checks for the FIRST practice run (the real data shapes are not known yet)
-The code reads records by shape and fills tool arguments from tools/list, but check each:
+Start with `credit-desk check-tools runs/<id>`: it lists the run's tools beside what the desk sends
+and flags any required field the desk can't fill. Then the code reads records by shape and fills
+tool arguments from tools/list, but check each:
 - `runs/<id>/tools-list.json`: the nine `credit_*` tools are there. Compare each tool's input
   schema with `tools/node.py SYNONYMS` (borrower, limit, reason, page, chances). If credit_file_outlook
   takes another shape, fix `shape_value`, add a test in `tests/tools`, rerun.

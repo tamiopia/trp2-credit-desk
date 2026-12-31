@@ -3,6 +3,8 @@
   credit-desk run                         the desk for Sim Hours runs (relay worker; env vars in README)
   credit-desk local --seed 3 [--no-model] one quarter on the local fake desk, run files in runs/local-seed3/
   credit-desk graph                       print the graph (Mermaid)
+  credit-desk preflight                   before a run: env vars, config, one tiny model call, relay
+  credit-desk check-tools runs/<id>       after the first run: the run's tools beside the desk's calls
 """
 from __future__ import annotations
 
@@ -45,7 +47,22 @@ def main(argv: list[str] | None = None) -> int:
     lp.add_argument("--seed", type=int, default=1)
     lp.add_argument("--no-model", action="store_true")
     sub.add_parser("graph")
+    sub.add_parser("preflight")
+    ct = sub.add_parser("check-tools")
+    ct.add_argument("run", help="runs/<run_id> (its tools-list.json) or a tools-list.json file")
     args = ap.parse_args(argv)
+    if args.cmd == "preflight":
+        from .preflight import preflight
+
+        lines = preflight()
+        print("\n".join(lines))
+        return 1 if any(l.startswith(("MISSING", "FAIL")) for l in lines) else 0
+    if args.cmd == "check-tools":
+        from .preflight import check_tools, load_tools_list
+
+        lines = check_tools(load_tools_list(args.run))
+        print("\n".join(lines))
+        return 0 if lines[-1].startswith("every") else 1
     if args.cmd == "run":
         from .intake.relay import main as relay_main
 
