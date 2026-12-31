@@ -90,11 +90,17 @@ def poll_loop(fd, relay: McpClient, stop: threading.Event) -> None:
 
 
 def main() -> int:
+    from ..settings import load_settings
+
+    load_settings()           # loads .env before any variable is read
     url = os.environ.get("SIMHOURS_RELAY_MCP_URL")
     key = os.environ.get("SIMHOURS_RELAY_KEY")
     if not url or not key:
         log("set SIMHOURS_RELAY_MCP_URL and SIMHOURS_RELAY_KEY in your shell (see .env.example)")
         return 2
+    if not (os.environ.get("GROQ_API_KEY") or "").strip():
+        log("WARNING: GROQ_API_KEY is not set. The judge can't run, so every week the code holds limits "
+            "(no raises) and files base-rate outlooks. Set it in .env for a real run.")
     from ..runner import make_frontdoor
 
     fd = make_frontdoor()

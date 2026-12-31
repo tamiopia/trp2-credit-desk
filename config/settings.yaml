@@ -3,11 +3,13 @@
 models:
   judge: groq:openai/gpt-oss-120b         # the main model
   notes_reader: groq:openai/gpt-oss-20b   # small model, officer visit notes only
-  fallback: []                            # e.g. [groq:openai/gpt-oss-20b]
+  fallback: [groq:openai/gpt-oss-20b]     # tried when the main model fails
 
 llm:
   api_key_env: GROQ_API_KEY
-  max_tokens: 2048
+  max_tokens: 4096              # max_completion_tokens: gpt-oss needs room to reason (Week 3)
+  timeout_s: 30
+  reasoning_effort: medium
   temperature: 0
   retries: 3
   parallel: 4                   # borrowers judged at once

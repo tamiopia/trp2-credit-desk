@@ -31,7 +31,7 @@ def note_schema(fields: list[str]) -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": False,
                 "required": fields,
-                "properties": {f: {"type": ["string", "boolean", "null"]} for f in fields},
+                "properties": {f: {"type": "string"} for f in fields},   # plain types only (Groq strict mode)
             },
             "record_ids": {"type": "array", "items": {"type": "string"}},
         },
@@ -53,7 +53,9 @@ def read_note(note: RawEvent, ctx: DeskContext, fields: list[str] | None = None)
     except Exception:
         return reading, None
     got = res.data.get("fields", {}) or {}
-    reading.fields = {k: v for k, v in got.items() if k in fields and v is not None}
+    conv = {"true": True, "yes": True, "false": False, "no": False}
+    reading.fields = {k: conv.get(str(v).strip().lower(), v) for k, v in got.items()
+                      if k in fields and v is not None and str(v).strip().lower() not in ("", "unknown", "null", "none")}
     reading.record_ids = [r for r in res.data.get("record_ids", []) if r in allowed_ids] or [note.event_id]
     cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out,
                     cost_usd=res.cost_usd)
