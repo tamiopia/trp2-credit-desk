@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Credit Desk</title>
+<meta name="claude:search" content="An animated, clickable map of a weekly business credit desk pipeline. A dot travels through each part, and clicking a part shows why it exists, what it checks and what it hands to the next part. Two short animated stories show a zombie borrower and a lending chain being caught. Clean light and dark instrument style with an orange pointer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1c1e21);--ink:light-dark(#111214,#ececed);
+ --soft:light-dark(#5b5f66,#a3a7ad);--line:light-dark(#c9ccd1,#33363b);--quiet:light-dark(#f3f4f5,#222428);
+ --acc:#ff4f00;--accsoft:light-dark(#ffe3d6,#3a2117);--grey:light-dark(#b9bcc2,#4a4d53);--ok:light-dark(#1f7a4d,#5cc795)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.4vw,52px);letter-spacing:-.02em}
+h2{font-size:clamp(26px,3vw,38px);letter-spacing:-.015em}
+h3{font-size:19px}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+header{padding:28px 0 18px}
+.top{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:end;justify-content:space-between}
+.lede{color:var(--soft);font-size:17px;max-width:60ch;margin-top:10px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:16px;font-size:15px}
+.facts b{font-weight:600;font-size:20px;margin-right:4px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:20px}
+nav.scroll a{flex:none;text-decoration:none;padding:6px 12px;border-radius:999px;font-size:15px;color:var(--soft)}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--card);color:var(--ink)}
+section{padding:34px 0}
+.sub{color:var(--soft);margin-top:8px;max-width:68ch}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,.part:focus-visible,.chip:focus-visible,nav a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* map */
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;margin-top:20px;align-items:start}
+@media(max-width:960px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+svg{display:block;width:100%;height:auto}
+.track{fill:none;stroke:var(--line);stroke-width:6;stroke-linecap:round}
+.trail{fill:none;stroke:var(--acc);stroke-width:6;stroke-linecap:round;opacity:.35}
+.part{cursor:pointer;outline:none}
+.part rect.box{fill:var(--card);stroke:var(--ink);stroke-width:1.6;transition:fill .3s,stroke .3s,transform .3s;transform-box:fill-box;transform-origin:center}
+.part.model rect.box{stroke-dasharray:0}
+.part text{fill:var(--ink);font-size:25px;font-weight:600;pointer-events:none}
+.part text.k{font-size:17px;font-weight:500;fill:var(--soft)}
+.part .tag{fill:var(--acc)}
+.part .tagt{fill:#fff;font-size:15px;font-weight:600}
+.part:hover rect.box{fill:var(--quiet)}
+.part.on rect.box{stroke:var(--acc);stroke-width:3;fill:var(--accsoft);transform:scale(1.04)}
+.part.sel rect.box{stroke:var(--acc);stroke-width:3}
+.part:focus-visible rect.box{stroke:var(--acc);stroke-width:3}
+.endpill{fill:var(--ink)}.endt{fill:var(--bg);font-size:21px;font-weight:600}
+#dot{fill:var(--acc)}#halo{fill:var(--acc);opacity:.22}
+.bubble rect{fill:var(--ink)}.bubble text{fill:var(--bg);font-size:19px;font-weight:500}
+.bubble{transition:opacity .25s}
+.services{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.services .lab{font-size:14px;color:var(--soft);margin-right:4px}
+.chip{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--quiet);font-size:15px;font-weight:500}
+.chip.sel{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.chip .off{font-size:12px;color:var(--soft);margin-left:6px;font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1.6px solid var(--ink)}
+.legend i.m{background:var(--acc);border-color:var(--acc)}
+/* panel */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;position:sticky;top:12px}
+@media(max-width:960px){.panel{position:static}}
+.panel .kind{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--quiet);margin-bottom:10px}
+.panel .kind.m{background:var(--acc);color:#fff}
+.panel h3{font-size:24px;margin-bottom:6px}
+.panel .why{color:var(--ink);margin-top:6px}
+.blk{margin-top:16px}
+.blk h4{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--soft)}
+.blk ul{margin:0;padding-left:18px}.blk li{margin:3px 0}
+.hand{display:flex;gap:10px;align-items:flex-start;background:var(--accsoft);border-radius:12px;padding:12px 14px}
+.hand .to{flex:none;font-weight:600;color:var(--acc)}
+.hist{border-left:3px solid var(--ink);padding:2px 0 2px 12px;color:var(--ink)}
+.hist b{font-weight:600}
+.file{font-size:14px;color:var(--soft)}
+code{font-size:.92em;background:var(--quiet);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.pnav{display:flex;justify-content:space-between;gap:8px;margin-top:18px}
+/* stories */
+.stories{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:20px}
+@media(max-width:960px){.stories{grid-template-columns:minmax(0,1fr)}}
+.story{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.story .scene{background:var(--quiet);border-radius:14px;overflow:hidden}
+.cap{min-height:5.2em;font-size:17px}
+.cap .wk{display:block;font-size:13px;font-weight:600;color:var(--acc);margin-bottom:2px}
+.prog{display:flex;gap:4px}.prog span{flex:1;height:4px;border-radius:2px;background:var(--line);transition:background .3s}.prog span.done{background:var(--acc)}
+.caught{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.caught .lab{color:var(--soft);margin-right:2px}
+.pill{padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--soft);transition:all .3s}
+.pill.lit{background:var(--acc);border-color:var(--acc);color:#fff}
+.pill.was{border-color:var(--acc);color:var(--ink)}
+.note{font-size:13px;color:var(--soft)}
+/* scene drawing */
+.sk{stroke:var(--ink);stroke-width:2;fill:var(--card)}
+.skf{fill:var(--ink)}
+.lbl{fill:var(--ink);font-size:14px;font-weight:600}
+.lbls{fill:var(--soft);font-size:12px}
+.win{fill:#ffcf5a;transition:fill .8s}
+.grey .win{fill:var(--grey)}
+.shop{transition:transform .8s,opacity .8s;transform-box:fill-box;transform-origin:50% 100%}
+.shop .sk{transition:fill .8s,stroke .8s}
+.grey .sk{fill:var(--quiet);stroke:var(--grey)}
+.fell{transform:rotate(-8deg) translateY(4px);opacity:.75}
+.bar{fill:var(--grey);transform-box:fill-box;transform-origin:50% 100%;transition:transform .7s}
+.limit{stroke:var(--ink);stroke-width:2;stroke-dasharray:6 5;transition:transform .8s}
+.drawn{fill:none;stroke:var(--acc);stroke-width:3;transition:d .8s}
+.flag{transition:opacity .4s,transform .4s;transform-box:fill-box;transform-origin:center}
+.flag rect{fill:var(--acc)}.flag text{fill:#fff;font-size:12px;font-weight:600}
+.hide{opacity:0}
+.coin{fill:var(--acc)}
+.arrow{stroke:var(--ink);stroke-width:2;fill:none;transition:stroke .5s,opacity .5s}
+.arrow.dim{stroke:var(--grey);opacity:.6}
+.linkhl{stroke:var(--acc);stroke-width:3;fill:none;stroke-dasharray:5 6;transition:opacity .4s}
+.amber .sk{stroke:var(--acc);stroke-width:3}
+.officer{transition:transform 1.4s ease-in-out}
+/* lessons */
+.lessons{margin-top:18px;display:grid;gap:8px}
+.lrow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) minmax(0,1fr);gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;align-items:start}
+.lrow .w{font-weight:600}
+.lrow .was{color:var(--soft)}
+.lrow .now::before{content:"Now: ";font-weight:600;color:var(--acc)}
+@media(max-width:700px){.lrow{grid-template-columns:minmax(0,1fr);gap:4px}}
+/* phone route list */
+.plist{display:none;list-style:none;margin:0;padding:0;counter-reset:n}
+.plist li{position:relative;padding-left:0}
+.plist li+li::before{content:"";display:block;width:3px;height:12px;background:var(--line);margin:2px 0 2px 22px}
+.plist button{width:100%;min-height:52px;text-align:left;border:1.6px solid var(--ink);border-radius:14px;background:var(--card);padding:8px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.plist button span{color:var(--soft);font-size:14px}
+.plist button.on,.plist button.sel{border-color:var(--acc);background:var(--accsoft)}
+.plist b{font-weight:600}
+@media(max-width:700px){.board svg,.board .legend{display:none}.plist{display:block}.board{padding:12px}}
+footer{padding:26px 0 40px;color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="top">
+    <div>
+      <h1>The Credit Desk: one week, part by part</h1>
+      <p class="lede">Code owns the money, the limits and the rules. A model judges one borrower at a time. Every move is checked, and anything large or unclear waits for a person.</p>
+    </div>
+  </div>
+  <div class="facts" aria-label="The world it runs in">
+    <span><b>10</b>borrowers at Debre Selam Bank</span>
+    <span><b>13</b>weekly ticks, then a valuation tick</span>
+    <span><b>2</b>officer visits a week</span>
+    <span><b>3</b>outlooks, weeks 2, 6 and 10</span>
+  </div>
+  <nav class="scroll" aria-label="Sections">
+    <a href="#map">How a week runs</a><a href="#zombie">Zombie borrower</a><a href="#chain">Lending chain</a><a href="#lessons">Lessons from weeks 2 and 3</a>
+  </nav>
+</header>
+
+<section id="map" aria-labelledby="maph">
+  <div class="top">
+    <div>
+      <h2 id="maph">How a week runs</h2>
+      <p class="sub">Each tick, one borrower's file travels this route. Tap any part to see why it is there, what it checks and what it hands to the next part.</p>
+    </div>
+    <div class="controls">
+      <button class="btn main" id="play" aria-pressed="false">Play the week</button>
+      <button class="btn" id="prev" aria-label="Previous part">Back</button>
+      <button class="btn" id="next" aria-label="Next part">Next</button>
+    </div>
+  </div>
+  <div class="mapgrid">
+    <div>
+      <div class="board">
+        <svg id="mapsvg" viewBox="0 0 1200 486" role="group" aria-label="The desk's parts in order">
+          <path id="track" class="track" d="M150,70 H1050 A80,80 0 0 1 1050,230 H150 A80,80 0 0 0 150,390 H1050"/>
+          <path id="trail" class="trail" d=""/>
+          <circle id="halo" r="22" cx="150" cy="70"/>
+          <circle id="dot" r="12" cx="150" cy="70"/>
+          <g id="parts"></g>
+          <g id="bubble" class="bubble" opacity="0"><rect rx="12" height="40"/><text y="27"></text></g>
+        </svg>
+        <ol class="plist" id="plist" aria-label="The desk's parts in order"></ol>
+        <div class="legend"><span><i></i>Code</span><span><i class="m"></i>Model inside</span><span>Every part writes its own file in <code>runs/&lt;run_id&gt;/week-NN/</code></span></div>
+      </div>
+      <div class="services" id="services"><span class="lab">Around every part:</span></div>
+      <div class="services" id="addons"><span class="lab">Add-ons, off by default:</span></div>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</section>
+
+<section id="zombie" aria-labelledby="zh">
+  <h2 id="zh">Two stories the desk is built to catch</h2>
+  <p class="sub">Short scripted scenes. Numbers are made up to show the method; the rules are the real ones from <code>config/policy.yaml</code>.</p>
+  <div class="stories">
+    <article class="story" id="s-zombie" aria-labelledby="zt">
+      <h3 id="zt">The zombie borrower</h3>
+      <div class="scene"><svg viewBox="0 0 600 300" id="zsvg" aria-hidden="true"></svg></div>
+      <div class="prog" aria-hidden="true"></div>
+      <p class="cap" aria-live="polite"></p>
+      <div class="caught"><span class="lab">Caught by</span></div>
+      <div class="controls"><button class="btn main play">Play</button><button class="btn back">Back</button><button class="btn fwd">Next</button></div>
+      <p class="hist"><b>Where it comes from.</b> In the 1990s Japan's banks kept lending to firms that could not recover, so the losses would not show on their books. Caballero, Hoshi and Kashyap (2008) called them zombies: they stayed open, kept prices low and held back healthy rivals.</p>
+    </article>
+    <article class="story" id="chain" aria-labelledby="ct">
+      <h3 id="ct">The lending chain</h3>
+      <div class="scene"><svg viewBox="0 0 600 300" id="csvg" aria-hidden="true"></svg></div>
+      <div class="prog" aria-hidden="true"></div>
+      <p class="cap" aria-live="polite"></p>
+      <div class="caught"><span class="lab">Caught by</span></div>
+      <div class="controls"><button class="btn main play">Play</button><button class="btn back">Back</button><button class="btn fwd">Next</button></div>
+      <p class="hist"><b>Where it comes from.</b> Kiyotaki and Moore (1997), "Credit Chains": firms lend to each other by selling on credit, so when one cannot pay, the firm that sold to it is hit next, and the shock runs down the line.</p>
+    </article>
+  </div>
+</section>
+
+<section id="lessons" aria-labelledby="lh">
+  <h2 id="lh">Lessons from weeks 2 and 3, built in</h2>
+  <p class="sub">Each row is a problem we hit before and the part that now stops it.</p>
+  <div class="lessons" id="lessonrows"></div>
+</section>
+
+<footer>
+  Built from <code>tamiopia/trp2-credit-desk</code>: LangGraph, Groq, Pydantic, Langfuse, Python 3.11. The desk is general: no borrower names, world facts or answer keys in its code, prompts or config. Rules and numbers live in <code>config/policy.yaml</code> and <code>config/escalation.yaml</code>.
+</footer>
+</div>
+
+<script>
+{
+const parts=[
+ {id:'intake',name:'Front door',k:'and tick ledger',kind:'Code, SQLite',x:150,y:70,
+  why:'Sim Hours sends one tick a week. A tick can arrive twice, or again after a restart, and a slow answer loses the run.',
+  checks:['Has this tick id been seen before?','Has this week already been worked?','Answers at once, then works the week on a worker thread'],
+  hand:'The week number, and a skip mark. On a repeat tick every later part does nothing.',
+  hist:'Week 2 runs were lost because the answer came too slowly. Week 3 sent twice after a restart.',
+  file:'steps.jsonl',short:'week 5, not a repeat'},
+ {id:'facts',name:'Fact builder',k:'reader + notes model',kind:'Code, small model for notes',model:1,x:450,y:70,
+  why:'Every later part needs plain facts tied to a record. Field names are found by the data\'s shape, because guessed names failed in weeks 2 and 3.',
+  checks:['Reads the desk, each file and statement, the handbook, closed files and the market page','Money in over the last 4 weeks against the 4 before','What is drawn now against 4 weeks ago, headroom, and use of the limit','Officer visit notes go to a small model that fills 5 fixed fields only: trading normally, stock level, customers paying late, staff or wages problem, closed. Code drops anything else','On the valuation tick it only records who stopped trading and decides nothing'],
+  hand:'Facts, each with its source and record id, plus signals per borrower.',
+  hist:'In weeks 2 and 3 our harness guessed field names, and calls failed when the data used other names. Visit notes are a person\'s opinion, so only they go to a model.',
+  file:'week-NN/raw/, facts.json',short:'facts with record ids'},
+ {id:'reconciler',name:'Reconciler',k:'one truth per figure',kind:'Code',x:750,y:70,
+  why:'Copies of one fact disagree: the desk says one limit, the file says another.',
+  checks:['Same borrower, same figure, different values','Gaps under 2% are not a disagreement','Settles from a trust order set in policy: desk ledger, then statement, then officer reading, then file'],
+  hand:'The settled value, the record that won and the reason. The gap itself stays as news for the judge.',
+  hist:'Synapse (2024): one ledger for money held at several banks drifted 65 to 96 million dollars from the banks\' records before anyone compared them.',
+  file:'reconciler.json',short:'settled figures'},
+ {id:'chains',name:'Chains and groups',k:'who pays whom',kind:'Code',x:1050,y:70,
+  why:'A borrower can look healthy while the firm that owes it money is failing. And borrowers with one owner count as one under the central bank\'s cap.',
+  checks:['Owner words in each file: owner, shareholder, director, partner','Trade words: customer, buyer, payer, supplier','A borrower named as another\'s customer is a trade link','An outside payer shared by several borrowers is a link too','A shared owner makes one group'],
+  hand:'Trade, payer and owner links with the file record ids, and the owner groups.',
+  hist:'Kiyotaki and Moore (1997), "Credit Chains". NBE directive SBB/87 counts connected borrowers together.',
+  file:'chains.json',short:'links and groups'},
+ {id:'zombie',name:'Zombie detector',k:'alive on paper',kind:'Code',x:1050,y:230,
+  why:'A borrower kept alive by new loans looks fine in its file. The pattern only shows in the numbers.',
+  checks:['Money in down 15% or more over 4 weeks while drawn rose','Drawn at 95% or more of the limit','The officer saw it closed, or not trading normally'],
+  hand:'Flags with the numbers and records behind them. It flags; the judge decides what a flag means.',
+  hist:'Caballero, Hoshi and Kashyap (2008) on Japan\'s zombie lending.',
+  file:'zombie.json',short:'zombie flags'},
+ {id:'judge',name:'Judge',k:'one borrower at a time',kind:'Main model, Groq gpt-oss-120b',model:1,x:750,y:230,
+  why:'Weighing a borrower\'s story is judgement. One borrower per call keeps the case small, about 8 to 12 KB, and keeps one borrower\'s facts out of another\'s.',
+  checks:['Its slice: desk row, signals, last 8 statement weeks, file, settled disagreements, zombie flags, neighbours\' limits and trends, last week\'s note, last visit, handbook, closed files, market','Kept out: the funds total and other borrowers\' raw records','Strict JSON. An answer that cites no record id from its case is dropped','No model, a failed call or no citation: code holds the limit, never raises, and frees unused headroom of flagged borrowers'],
+  hand:'Raise, hold or cut, a proposed limit, ask for security or not, an outlook (the chance it stops trading), visit value, reasons with record ids, and its confidence.',
+  file:'judge.json, cost.jsonl',short:'decision with record ids'},
+ {id:'allocator',name:'Allocator',k:'fit the funds',kind:'Code',x:450,y:230,
+  why:'The judge never sees the funds total. Ten proposals still have to fit one pot.',
+  checks:['Funds in use: each limit, or drawn where that is higher','Against the desk\'s funds less a 2% reserve','Cuts raises first from the borrowers least likely to keep trading, then their unused headroom','Nobody is cut below what they have drawn here'],
+  hand:'One limit per borrower, ranked by value, with a note of any cut.',
+  file:'allocator.json',short:'limits that fit'},
+ {id:'guard',name:'Guard',k:'hard rules in code',kind:'Code, rules in policy.yaml',x:150,y:230,
+  why:'A check outside the model and outside the person. Three people reading the same screen are one check.',
+  checks:['G-MOVE: a raise is at most 25% of the old limit in a week','G-HARSH: below drawn and more than 3% under the old limit is set to drawn, unless the judge puts the chance of stopping at 70% or more','G-CAP: one borrower at most 25% of capital (25% of funds if capital can\'t be read)','G-GROUP: the same cap for an owner group counted together','G-FUNDS: total in use never above the desk\'s funds','G-NUM: a limit is a number and not negative'],
+  hand:'Each limit, passed or corrected, with the rule ids. Every correction is one line in guard.jsonl.',
+  hist:'Citibank v. Brigade (2021): three people approved a payment screen and 894 million dollars went out instead of 7.8 million. Cap from NBE SBB/87.',
+  file:'guard.json, guard.jsonl',short:'checked limits'},
+ {id:'escalation',name:'Human escalation',k:'wait for a person',kind:'Code, triggers in escalation.yaml',x:150,y:390,
+  why:'Large or unclear moves should not go out on their own. They wait at the safe value.',
+  checks:['A raise over 20% of the old limit','A raise the judge is less than 0.5 sure of','A raise with no model judgement behind it'],
+  hand:'Moves held at the current limit, each with its reason. A held move is never sent later by itself.',
+  hist:'Market Week MW-17: an action went out after an approval was refused.',
+  file:'escalation.json',short:'held moves, or none'},
+ {id:'scheduler',name:'Scheduler',k:'send each move once',kind:'Code, keys in SQLite',x:450,y:390,
+  why:'A retry or a restart must never send a move twice.',
+  checks:['An idempotency key for every write, checked before any send','Cuts first, since they free funds, then raises','Security where the judge asked and none is registered','Two officer visits where a visit could change the call most, skipping anyone visited in the last 2 weeks','Outlooks in weeks 2, 6 and 10'],
+  hand:'The bank\'s desk tools: set limit, ask security, send officer, file outlook. Then memory.',
+  hist:'Market Week MW-18: a retry created a duplicate.',
+  file:'scheduler.json',short:'sent once'},
+ {id:'memory',name:'Memory',k:'remember, recall, forget',kind:'Code, LangGraph store',x:750,y:390,
+  why:'Next week\'s judge needs last week, not the whole history.',
+  checks:['Four verbs over the store: remember, recall, search, forget','One note per borrower: week, limit sent, decision, outlook, why, up to 3 flags','Last officer visit, security registered, tick ledger and idempotency keys'],
+  hand:'Next week\'s judge gets the note and the last visit. The ledger marks the week done.',
+  file:'store (SQLite)',short:'note for next week'}
+];
+const services=[
+ {id:'tracing',name:'Tracing and cost',kind:'Code, Langfuse',
+  why:'Every model call should show its tokens and its cost.',
+  checks:['Every model call goes through llm/client.py','Tokens and USD per call','One span per part, in Langfuse when keys are set'],
+  hand:'cost.jsonl in the run folder, and traces in Langfuse.',hist:'Week 3 cost scored 0 out of 5: "no model gateway".',file:'cost.jsonl'},
+ {id:'bench',name:'Replay bench',kind:'Code, local fake desk',
+  why:'A change needs before and after numbers, not a feeling.',
+  checks:['Plays whole quarters offline with seeds','Beside a desk that keeps every limit, on the same book','Book value, Brier score, borrowers that stopped, good customers lost, guard corrections'],
+  hand:'Before and after numbers for RESULTS.md. Dec 31, code only, fake desk: mean book value 2,793 against 879 below zero for keep-every-limit.',
+  hist:'Brier (1950): a score for forecasts given as chances, like the desk\'s outlooks.',file:'runs/bench-code-only.json'},
+ {id:'control',name:'Control room',kind:'Code, read only',
+  why:'A person should see what the desk decided without reading JSON.',
+  checks:['Borrower cards green, amber or red by outlook','A week slider','Why each decision, with its records','Checks that changed a move, and moves held for review'],
+  hand:'One HTML file per run. It reads files and writes nothing else.',file:'control-room.html'}
+];
+const addons=[
+ {id:'override',name:'Override log',kind:'Add-on, off by default',
+  why:'When an officer overrides the desk, keep the desk\'s call, the person\'s call and one line why.',
+  checks:['Switch features.override_log, off','The replay bench can rerun the overrides'],hand:'A small record per override.',file:'escalation/override_log.py'},
+ {id:'explain',name:'Borrower explanation',kind:'Add-on, off by default',
+  why:'One plain sentence a borrower could read for each decision.',
+  checks:['Switch features.borrower_explanation, off','No record ids in the sentence'],hand:'A sentence on each judgment.',file:'judge/explain.py'}
+];
+const all=[...parts,...services,...addons];
+const nextName=i=>i<parts.length-1?parts[i+1].name:'Next week';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const svgNS='http://www.w3.org/2000/svg';
+const $=s=>document.querySelector(s);
+
+/* draw parts */
+const g=$('#parts');
+g.innerHTML=parts.map((p,i)=>`<g class="part${p.model?' model':''}" id="p-${p.id}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.name)}: open details">
+ <rect class="box" x="${p.x-128}" y="${p.y-44}" width="256" height="88" rx="16"/>
+ <text x="${p.x-110}" y="${p.y-4}">${esc(p.name)}</text>
+ <text class="k" x="${p.x-110}" y="${p.y+24}">${esc(p.k)}</text>
+ ${p.model?`<rect class="tag" x="${p.x+38}" y="${p.y-58}" width="78" height="28" rx="14"/><text class="tagt" x="${p.x+53}" y="${p.y-39}">model</text>`:''}
+</g>`).join('')+`<rect class="endpill" x="922" y="358" width="256" height="64" rx="32"/><text class="endt" x="1050" y="397" text-anchor="middle">Next week's tick</text>`;
+$('#plist').innerHTML=parts.map((p,i)=>`<li><button data-i="${i}"><b>${esc(p.name)}</b><span>${p.model?'model':esc(p.k)}</span></button></li>`).join('');
+$('#plist').addEventListener('click',e=>{const b=e.target.closest('button');if(b){stop();go(+b.dataset.i,true)}});
+$('#services').insertAdjacentHTML('beforeend',services.map(s=>`<button class="chip" data-id="${s.id}">${esc(s.name)}</button>`).join(''));
+$('#addons').insertAdjacentHTML('beforeend',addons.map(s=>`<button class="chip" data-id="${s.id}">${esc(s.name)}<span class="off">off</span></button>`).join(''));
+
+/* panel */
+const panel=$('#panel');
+let sel=0;
+function show(item){
+  const i=parts.indexOf(item);
+  document.querySelectorAll('.part,.plist button').forEach(n=>n.classList.toggle('sel',+n.dataset.i===i));
+  document.querySelectorAll('.chip').forEach(n=>n.classList.toggle('sel',n.dataset.id===item.id));
+  const to=i>=0?nextName(i):'';
+  panel.innerHTML=`<span class="kind${item.model?' m':''}">${esc(item.kind)}</span>
+   <h3>${esc(item.name)}</h3>
+   <p class="why">${esc(item.why)}</p>
+   <div class="blk"><h4>What it checks</h4><ul>${item.checks.map(c=>`<li>${esc(c)}</li>`).join('')}</ul></div>
+   <div class="blk"><h4>What it hands on</h4><div class="hand">${to?`<span class="to">To ${esc(to)}</span>`:''}<span>${esc(item.hand)}</span></div></div>
+   ${item.hist?`<div class="blk"><h4>Why we know it matters</h4><p class="hist">${esc(item.hist)}</p></div>`:''}
+   <div class="blk file">Writes <code>${esc(item.file)}</code></div>
+   ${i>=0?`<div class="pnav"><button class="btn" data-go="${i-1}" ${i===0?'disabled':''}>Back</button><span class="file" style="align-self:center">${i+1} of ${parts.length}</span><button class="btn" data-go="${i+1}" ${i===parts.length-1?'disabled':''}>Next</button></div>`:''}`;
+}
+panel.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){stop();go(+b.dataset.go,true)}});
+
+/* path geometry */
+const track=$('#track'),trail=$('#trail'),dot=$('#dot'),halo=$('#halo'),bub=$('#bubble');
+const L=track.getTotalLength();
+const at=parts.map(p=>{let best=0,bd=1e9;for(let s=0;s<=L;s+=4){const q=track.getPointAtLength(s);const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<bd){bd=d;best=s}}return best});
+const endAt=L;
+function place(s){
+  const q=track.getPointAtLength(Math.max(0,Math.min(L,s)));
+  dot.setAttribute('cx',q.x);dot.setAttribute('cy',q.y);halo.setAttribute('cx',q.x);halo.setAttribute('cy',q.y);
+  let d='';for(let t=0;t<=s;t+=12){const r=track.getPointAtLength(t);d+=(t?'L':'M')+r.x.toFixed(1)+','+r.y.toFixed(1)}
+  trail.setAttribute('d',d);
+}
+function bubble(i){
+  if(i<0){bub.setAttribute('opacity',0);return}
+  const p=parts[i],t=bub.querySelector('text'),r=bub.querySelector('rect');
+  t.textContent='hands on: '+p.short;
+  const w=t.getComputedTextLength()+28;
+  let x=p.x-w/2;x=Math.max(6,Math.min(1194-w,x));
+  const y=p.y+48;
+  r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);t.setAttribute('x',x+14);t.setAttribute('y',y+27);
+  bub.setAttribute('opacity',1);
+}
+function light(i){document.querySelectorAll('.part,.plist button').forEach(n=>n.classList.toggle('on',+n.dataset.i===i))}
+let cur=0,pos=0,raf=0,playing=false;
+function go(i,open){
+  cur=Math.max(0,Math.min(parts.length-1,i));pos=at[cur];place(pos);light(cur);bubble(cur);
+  if(open){sel=cur;show(parts[cur])}
+}
+function animateTo(target,ms,done){
+  const from=pos,t0=performance.now();
+  const step=now=>{const k=Math.min(1,(now-t0)/ms);const e=k<.5?2*k*k:1-((-2*k+2)**2)/2;pos=from+(target-from)*e;place(pos);
+    if(k<1)raf=requestAnimationFrame(step);else done&&done()};
+  raf=requestAnimationFrame(step);
+}
+let timer=0;
+function run(){
+  if(!playing)return;
+  if(cur>=parts.length-1){
+    bubble(-1);light(-1);
+    animateTo(endAt,900,()=>{timer=setTimeout(()=>{if(playing){stop()}},800)});return;
+  }
+  bubble(-1);
+  animateTo(at[cur+1],1100,()=>{cur++;light(cur);bubble(cur);show(parts[cur]);timer=setTimeout(run,2300)});
+}
+function stop(){playing=false;cancelAnimationFrame(raf);clearTimeout(timer);const b=$('#play');b.textContent='Play the week';b.setAttribute('aria-pressed','false')}
+$('#play').addEventListener('click',()=>{
+  if(playing){stop();return}
+  if(reduce){go(cur<parts.length-1?cur+1:0,true);return}
+  playing=true;const b=$('#play');b.textContent='Pause';b.setAttribute('aria-pressed','true');
+  if(cur>=parts.length-1||pos>=endAt-1){go(0,true);timer=setTimeout(run,1600)}else{show(parts[cur]);light(cur);bubble(cur);timer=setTimeout(run,900)}
+});
+$('#prev').addEventListener('click',()=>{stop();go(cur-1,true)});
+$('#next').addEventListener('click',()=>{stop();go(cur+1,true)});
+g.addEventListener('click',e=>{const n=e.target.closest('.part');if(n){stop();go(+n.dataset.i,true)}});
+g.addEventListener('keydown',e=>{const n=e.target.closest('.part');if(!n)return;const i=+n.dataset.i;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();stop();go(i,true)}
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();stop();go(i+1,true);$('#p-'+parts[cur].id).focus()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();stop();go(i-1,true);$('#p-'+parts[cur].id).focus()}});
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{stop();light(-1);bubble(-1);document.querySelectorAll('.part').forEach(n=>n.classList.remove('sel'));show(all.find(a=>a.id===c.dataset.id))}));
+go(0,true);
+
+/* ---------- stories ---------- */
+function makeStory(root,svg,steps,draw){
+  const prog=root.querySelector('.prog'),cap=root.querySelector('.cap'),caught=root.querySelector('.caught');
+  const who=[...new Set(steps.flatMap(s=>s.by||[]))];
+  prog.innerHTML=steps.map(()=>'<span></span>').join('');
+  caught.insertAdjacentHTML('beforeend',who.map(w=>`<span class="pill" data-w="${esc(w)}">${esc(w)}</span>`).join(''));
+  draw(svg);
+  let k=0,t=0,on=false;const pb=root.querySelector('.play');
+  function set(n){
+    k=Math.max(0,Math.min(steps.length-1,n));const s=steps[k];
+    cap.innerHTML=(s.wk?`<span class="wk">${esc(s.wk)}</span>`:'')+esc(s.text);
+    [...prog.children].forEach((c,i)=>c.classList.toggle('done',i<=k));
+    const seen=new Set(steps.slice(0,k).flatMap(x=>x.by||[]));
+    caught.querySelectorAll('.pill').forEach(p=>{p.classList.toggle('lit',(s.by||[]).includes(p.dataset.w));p.classList.toggle('was',seen.has(p.dataset.w)&&!(s.by||[]).includes(p.dataset.w))});
+    steps.forEach((x,i)=>{if(i<=k&&x.on)x.on(svg,i===k)});
+  }
+  function hard(n){n=Math.max(0,Math.min(steps.length-1,n));draw(svg);for(let i=0;i<=n;i++)steps[i].on&&steps[i].on(svg,false);set(n)}
+  function tick(){if(!on)return;if(k>=steps.length-1){halt();pb.textContent='Replay';return}set(k+1);t=setTimeout(tick,steps[k].ms||3200)}
+  function halt(){on=false;clearTimeout(t);if(pb.textContent==='Pause')pb.textContent='Play'}
+  pb.addEventListener('click',()=>{
+    if(on){halt();return}
+    if(k>=steps.length-1){hard(0)}
+    if(reduce){hard(Math.min(k+1,steps.length-1));return}
+    on=true;pb.textContent='Pause';t=setTimeout(tick,steps[k].ms||2400);
+  });
+  root.querySelector('.back').addEventListener('click',()=>{halt();pb.textContent='Play';hard(k-1)});
+  root.querySelector('.fwd').addEventListener('click',()=>{halt();pb.textContent='Play';hard(k+1)});
+  hard(0);
+}
+const el=(svg,id)=>svg.querySelector('#'+id);
+const cls=(n,c,v)=>n&&n.classList.toggle(c,v);
+
+/* zombie scene */
+const zin=[100,98,97,95,90,84,78,72];      // money in (illustrative)
+const zdr=[50,54,60,66,72,80,88,96];       // drawn (limit 100)
+function zdraw(svg){
+  const bars=zin.map((v,i)=>`<rect class="bar" id="zb${i}" x="${300+i*34}" y="${240-v*1.2}" width="22" height="${v*1.2}" style="transform:scaleY(1)"/>`).join('');
+  svg.innerHTML=`
+  <g id="zshop" class="shop">
+    <rect class="sk" x="40" y="130" width="170" height="120" rx="6"/>
+    <path class="sk" d="M30,132 L125,80 L220,132 Z"/>
+    <rect class="win" x="60" y="152" width="44" height="34" rx="3"/><rect class="win" x="146" y="152" width="44" height="34" rx="3"/>
+    <rect class="sk" x="104" y="196" width="42" height="54" rx="3"/>
+    <text class="lbl" x="125" y="120" text-anchor="middle">Borrower</text>
+  </g>
+  <g id="zorbit" class="hide"><circle class="coin" r="9" cx="0" cy="0"/><text class="lbls" x="-14" y="-14">loan</text></g>
+  <g id="zsay" class="flag hide"><rect x="150" y="54" rx="10" width="170" height="30" style="fill:var(--ink)"/><text x="162" y="74" style="fill:var(--bg);font-size:13px">"just a little more"</text></g>
+  <line x1="290" y1="240" x2="580" y2="240" class="sk"/>
+  ${bars}
+  <line id="zlim" class="limit" x1="290" x2="580" y1="90" y2="90"/>
+  <text class="lbls" x="292" y="84">limit</text>
+  <path id="zdrawn" class="drawn" d=""/>
+  <g id="zask" class="hide"><line class="limit" x1="290" x2="580" y1="52" y2="52" style="stroke:var(--acc)"/><text class="lbls" x="470" y="46">asked for</text></g>
+  <text id="zset" class="lbls hide" x="296" y="114">limit set to drawn</text>
+  <text class="lbls" x="292" y="262">money in, weeks 1 to 8 (bars) · drawn (orange line)</text>
+  <g id="zf1" class="flag hide"><rect x="44" y="262" width="200" height="24" rx="6"/><text x="54" y="279">money in -17%, drawn rose</text></g>
+  <g id="zf2" class="flag hide"><rect x="44" y="30" width="150" height="24" rx="6"/><text x="54" y="47">drawn 96% of limit</text></g>
+  <g id="zf3" class="flag hide"><rect x="200" y="30" width="190" height="24" rx="6"/><text x="210" y="47">officer: not trading normally</text></g>
+  <g id="zoff" class="officer" style="transform:translateX(-80px)"><circle class="skf" cx="0" cy="214" r="8"/><path class="sk" d="M0,222 V244 M-9,232 H9 M0,244 L-7,256 M0,244 L7,256" style="fill:none"/></g>`;
+  zline(svg,3);
+}
+function zline(svg,n){
+  const pts=zdr.slice(0,n).map((v,i)=>`${i?'L':'M'}${311+i*34},${240-v*1.5}`).join(' ');
+  el(svg,'zdrawn').setAttribute('d',pts);
+}
+function zbars(svg,n){zin.forEach((v,i)=>{const b=el(svg,'zb'+i);b.style.opacity=i<n?1:.12})}
+let orbitRaf=0;
+function orbit(svg,on){
+  cancelAnimationFrame(orbitRaf);const o=el(svg,'zorbit');cls(o,'hide',!on);
+  if(!on)return;
+  if(reduce){o.setAttribute('transform','translate(220,150)');return}
+  const t0=performance.now();
+  const f=now=>{const a=(now-t0)/700;o.setAttribute('transform',`translate(${125+110*Math.cos(a)},${170+62*Math.sin(a)})`);if(document.body.contains(o)&&!o.classList.contains('hide'))orbitRaf=requestAnimationFrame(f)};
+  orbitRaf=requestAnimationFrame(f);
+}
+const zsteps=[
+ {wk:'Week 1',text:'A borrower looks fine. Money in is steady, and it has drawn half of its limit.',on:s=>{zbars(s,3);zline(s,3)}},
+ {wk:'Weeks 2 to 5',text:'Money in starts to fall, but what it draws keeps rising. It asks for "just a little more".',on:s=>{zbars(s,6);zline(s,6);cls(el(s,'zsay'),'hide',false);cls(el(s,'zask'),'hide',false)},ms:3600},
+ {wk:'Week 5',text:'Each new draw pays old debt, not stock or wages. The shop is open, but only because the loan keeps circling it.',on:(s,now)=>{cls(el(s,'zsay'),'hide',true);cls(el(s,'zshop'),'grey',true);orbit(s,true)},ms:3800},
+ {wk:'Fact builder',by:['Fact builder'],text:'Works it out in code: money in over the last 4 weeks is 17% below the 4 before, and drawn rose over the same weeks.',on:s=>{zbars(s,8);zline(s,8)}},
+ {wk:'Zombie detector',by:['Zombie detector'],text:'Two flags fire with their numbers: money in down 15% or more while drawn rose, and drawn at 95% or more of the limit.',on:s=>{cls(el(s,'zf1'),'hide',false);cls(el(s,'zf2'),'hide',false)}},
+ {wk:'Judge',by:['Judge'],text:'Sees the flags in this borrower\'s case: no raise, asks for security, and puts its chance of stopping up. It cites the statement record.',on:s=>{cls(el(s,'zask'),'hide',true)}},
+ {wk:'Guard',by:['Guard'],text:'The limit comes down to what is drawn, 96 of 100, so no new money goes in. A cut below drawn would be a harsh step, allowed only if the chance of stopping is 70% or more.',on:s=>{el(s,'zlim').style.transform='translateY(6px)';cls(el(s,'zset'),'hide',false);orbit(s,false)}},
+ {wk:'Scheduler',by:['Scheduler'],text:'Sends the new limit and the security request once each, and sends an officer, since a visit could change the call most here.',on:s=>{el(s,'zoff').style.transform='translateX(120px)'}},
+ {wk:'Next week',by:['Fact builder','Zombie detector'],text:'The fact builder\'s small model reads the visit: not trading normally. A third flag. The desk stopped feeding it before the loss grew.',on:s=>{cls(el(s,'zf3'),'hide',false)},ms:4200}
+];
+makeStory($('#s-zombie'),$('#zsvg'),zsteps,zdraw);
+
+/* chain scene */
+function shop(id,x,label){return `<g id="${id}" class="shop"><rect class="sk" x="${x}" y="140" width="110" height="90" rx="6"/><path class="sk" d="M${x-8},142 L${x+55},104 L${x+118},142 Z"/><rect class="win" x="${x+14}" y="158" width="30" height="24" rx="3"/><rect class="win" x="${x+66}" y="158" width="30" height="24" rx="3"/><rect class="sk" x="${x+40}" y="190" width="30" height="40" rx="3"/><text class="lbl" x="${x+55}" y="254" text-anchor="middle">${label}</text></g>`}
+function cdraw(svg){
+  svg.innerHTML=`
+  <text class="lbls" x="300" y="34" text-anchor="middle">goods flow left, money flows right</text>
+  <path id="ab" class="arrow" d="M150,170 C190,150 210,150 245,170"/>
+  <path id="bc" class="arrow" d="M360,170 C400,150 420,150 455,170"/>
+  <path id="lab1" class="linkhl hide" d="M95,96 C180,60 260,60 300,96"/>
+  <path id="lab2" class="linkhl hide" d="M300,96 C350,60 440,60 510,96"/>
+  <g id="lt1" class="flag hide"><rect x="118" y="44" width="122" height="22" rx="6"/><text x="126" y="60">A buys from B</text></g>
+  <g id="lt2" class="flag hide"><rect x="350" y="44" width="122" height="22" rx="6"/><text x="358" y="60">B buys from C</text></g>
+  ${shop('sa',40,'Borrower A')}${shop('sb',250,'Borrower B')}${shop('sc',460,'Borrower C')}
+  <g id="grp" class="hide"><path class="linkhl" d="M250,272 V284 H570 V272"/><text class="lbls" x="410" y="298" text-anchor="middle">B and C share an owner: one group</text></g>
+  <circle id="m1" class="coin" r="7" cx="150" cy="170"/>
+  <circle id="m2" class="coin" r="7" cx="360" cy="170"/>`;
+}
+const flows={};
+function flow(svg,id,pathId,on){
+  cancelAnimationFrame(flows[id]);const c=el(svg,id),p=el(svg,pathId);if(!c||!p)return;
+  c.style.opacity=on?1:0;if(!on||reduce){if(on){const q=p.getPointAtLength(p.getTotalLength()/2);c.setAttribute('cx',q.x);c.setAttribute('cy',q.y)}return}
+  const len=p.getTotalLength(),t0=performance.now();
+  const f=now=>{const k=((now-t0)/1400)%1,q=p.getPointAtLength(k*len);c.setAttribute('cx',q.x);c.setAttribute('cy',q.y);if(document.body.contains(c))flows[id]=requestAnimationFrame(f)};
+  flows[id]=requestAnimationFrame(f);
+}
+const csteps=[
+ {wk:'Weeks 1 to 5',text:'Three borrowers trade on credit. A buys from B, B buys from C, and money flows from A to B to C.',on:s=>{flow(s,'m1','ab',true);flow(s,'m2','bc',true)}},
+ {wk:'Chains and groups',by:['Chains and groups'],text:'Reads their files. A is named as B\'s customer, and B as C\'s: two trade links, each tied to the file it came from.',on:s=>{['lab1','lab2','lt1','lt2'].forEach(i=>cls(el(s,i),'hide',false))},ms:3600},
+ {wk:'Chains and groups',by:['Chains and groups'],text:'B and C have an owner in common, so they are one group under the central bank\'s cap.',on:s=>{cls(el(s,'grp'),'hide',false)}},
+ {wk:'Week 6',text:'A stops paying. Its money to B dries up.',on:s=>{cls(el(s,'sa'),'grey',true);cls(el(s,'sa'),'fell',true);flow(s,'m1','ab',false);cls(el(s,'ab'),'dim',true)},ms:3000},
+ {wk:'Judge, for B',by:['Judge'],text:'B\'s own statement still looks fine this week. But B\'s case shows its neighbour A\'s money in falling, so the judge can hold B and raise its chance of stopping before B\'s numbers move.',on:s=>{cls(el(s,'sb'),'amber',true)},ms:4400},
+ {wk:'Week 7',text:'B is short and pays C late. The shock moves one link down.',on:s=>{cls(el(s,'sb'),'grey',true);cls(el(s,'bc'),'dim',true);flow(s,'m2','bc',false)}},
+ {wk:'Guard',by:['Guard'],text:'B and C are counted together against the 25% cap, so the group can never take more than one borrower could.',on:s=>{cls(el(s,'sc'),'amber',true)},ms:3600},
+ {wk:'Scheduler',by:['Scheduler'],text:'This week\'s two officer visits go where a visit could change the call most, here B and C.',on:s=>{}},
+ {wk:'The point',text:'The desk follows the money between borrowers, so a fall can be seen one link early instead of one week late.',on:s=>{},ms:4200}
+];
+makeStory($('#chain'),$('#csvg'),csteps,cdraw);
+
+/* lessons */
+const lessons=[
+ ['Week 2','Runs were lost because the answer to a tick came too slowly.','The front door answers at once and works the week on a worker thread.'],
+ ['Week 3','Sent twice after a restart, and a retry made a duplicate (MW-18).','Tick ledger and an idempotency key for every write, kept in SQLite.'],
+ ['Week 3','An action went out after an approval was refused (MW-17).','Held moves stay at the current limit and are never sent by themselves.'],
+ ['Week 3','Asked for more than allowed (MW-09).','Caps and move sizes live in policy.yaml and the guard enforces them in code.'],
+ ['Week 3','Cost scored 0 out of 5, "no model gateway".','Every model call goes through one client, with tokens and USD in cost.jsonl.'],
+ ['Week 3','Architecture 3 out of 5: parts not tied to runs.','One folder per part, and each part writes its own file every week.'],
+ ['Weeks 2 and 3','Data names were guessed and calls failed.','Tool arguments come from the run\'s own tools list; data is read by shape.']
+];
+$('#lessonrows').innerHTML=lessons.map(r=>`<div class="lrow"><span class="w">${esc(r[0])}</span><span class="was">${esc(r[1])}</span><span class="now">${esc(r[2])}</span></div>`).join('');
+}
+</script>
+</body>
+</html>
