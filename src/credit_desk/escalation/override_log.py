@@ -14,7 +14,7 @@ from ..memory.node import recall, remember, search
 from ..schemas import Escalation, OverrideRecord, RawEvent
 from ..state import DeskContext
 
-HUMAN_DECISION_KIND = "human_decision"   # TODO: match the world's event kind
+HUMAN_DECISION_KIND = "human_decision"   # add-on only: the event kind a person's answer arrives as
 
 
 def save_pending(escalations: list[Escalation], ctx: DeskContext) -> None:

@@ -8,4 +8,4 @@ Rules:
 - For every field you fill, list the record ids it came from, chosen only from the ids you are given.
 - Answer in the JSON schema you are given, nothing else.
 
-TODO: the field list lives in code (facts/notes_reader.py NOTE_FIELDS). Fill it from the brief.
+The field list lives in code (facts/notes_reader.py NOTE_FIELDS).

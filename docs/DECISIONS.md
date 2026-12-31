@@ -14,3 +14,13 @@
 9. **Groq through the official `groq` SDK**, as in Week 3, with `provider:model` ids.
 10. **Add-ons behind switches, off by default** (override log, borrower explanation), so the graded
     core path does not change.
+11. **The Week 3 relay transport** (connect out, poll the endpoint inbox) for operator@1.0.0, because it
+    passed Check contract and needs no public address.
+12. **SQLite store per run** for the tick ledger, idempotency keys, visits and notes, so a restart
+    neither repeats a week nor sends a move twice.
+13. **Shapes, not names:** borrowers, limits, drawn amounts and weekly rows are found by the data's
+    shape, and tool arguments by the run's tools/list schema (Week 2/3 lesson: guessed names failed).
+14. **Code holds when the model can't judge:** no model, a failed call or an answer citing no record
+    means the limit is held (never raised) and the outlook comes from the base rate.
+15. **Officer visits at the end of a week, read next week:** a visit's result is judged with that
+    week's records the following week.
