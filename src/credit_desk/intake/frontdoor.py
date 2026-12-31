@@ -120,8 +120,15 @@ class FrontDoor:
 
     # ----------------------------------------------------------------- contract
     def describe(self, args: dict | None = None) -> dict:
+        # the same fields as the Week 3 agent's describe, which passed Check contract
+        from ..graph import ORDER
+        from ..settings import load_settings
+
+        models = sorted({m for k, m in (load_settings().get("models") or {}).items() if isinstance(m, str)})
         return {"contract": "operator", "contract_version": "1", "name": "trp2-credit-desk", "version": __version__,
                 "repo_url": os.environ.get("CREDIT_DESK_REPO_URL", "https://github.com/tamiopia/trp2-credit-desk"),
+                "agents": [name for name, _ in ORDER], "products": ["credit-desk"], "models": models,
+                "registry_versions": f"policy:{__version__}",
                 "tools": ["describe", "start_session", "deliver", "status", "stop"]}
 
     def start_session(self, args: dict) -> dict:

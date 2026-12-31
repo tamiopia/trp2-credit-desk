@@ -13,12 +13,13 @@ officer visits and, in weeks 2, 6 and 10, the outlooks. Everything it decided is
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 cp .env.example .env                                    # GROQ_API_KEY, the relay URL and key, Langfuse keys
-pytest                                                  # 34 tests, no network or key needed
+pytest                                                  # 35 tests, no network or key needed
 
 credit-desk local --seed 1 --no-model                   # one quarter on the local fake desk
 python -m replay.bench --seeds 1 2 3 --label my-change  # before/after numbers for a change
 credit-desk run                                         # the desk for Sim Hours (relay worker)
 python scripts/run_summary.py runs/<run_id>             # what a run decided, week by week
+python scripts/control_room.py runs/<run_id>            # read-only page: runs/<run_id>/control-room.html
 ```
 
 For a Sim Hours run: register the endpoint under My agents → Endpoints, start `credit-desk run`,

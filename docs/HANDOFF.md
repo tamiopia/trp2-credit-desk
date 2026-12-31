@@ -52,7 +52,7 @@ The code reads records by shape and fills tool arguments from tools/list, but ch
 - `CREDIT_POLICY.md` is a draft of what the code does: Tamagn writes the final one himself.
 - `RESULTS.md` and `runs/` fill in from real runs.
 - Langfuse: set the keys to see traces; `cost.jsonl` works without them.
-- The control-room view (read-only over runs/) is not built yet.
+- The control-room view: `python scripts/control_room.py runs/<run_id>` after each run.
 
 ## 6. Lessons already applied
 See the table in `docs/PLAN.md`. The ones to watch in real runs: deliver answered fast

@@ -13,7 +13,9 @@ files hold it, and how to check it.
 | 5 | **Langfuse tracing and cost** | every model call with tokens and USD, one span per part (Week 3 cost scored 0/5) | `tracing.enabled` (on, but stays off until the Langfuse keys are set) | `src/credit_desk/tracing/`, `src/credit_desk/llm/client.py` | set the keys, run a tick, see the trace; `cost.jsonl` in the run folder |
 | 6 | **Replay bench with a fake desk** | whole quarters offline, with seeds, so a change has before and after numbers | run by hand | `replay/bench.py`, `src/credit_desk/tools/fake_desk.py` | `python -m replay.bench --seeds 1 2 3` |
 | 7 | **Tool arguments read from tools/list** | argument names are never guessed (a Week 2/3 lesson); the run's schema fills each call | always on | `src/credit_desk/tools/node.py` (`map_args`) | `pytest tests/tools` |
-| 8 | **Control-room view** (planned, only if time) | read-only page over `runs/`: borrower cards, week slider, why each decision, escalation queue | separate command; reads files only | `ui/` (not built yet) | open it on a finished run |
+| 8 | **Control-room view** | read-only page over one run: borrower cards (green, amber, red by outlook), week slider, why each decision with its records, checks that changed a move, moves held for review, funds in use | separate command; reads files only, writes one HTML file | `scripts/control_room.py` | `python scripts/control_room.py runs/<run_id>`, open `runs/<run_id>/control-room.html`; `pytest tests/test_scripts.py` |
+| 9 | **Run summary** | a run's decisions week by week, outlooks beside what happened, Brier score, model cost: the raw material for runs/ and RESULTS.md | separate command | `scripts/run_summary.py` | `python scripts/run_summary.py runs/<run_id>` |
+| 10 | **ATIF summary** | the agent-builder guide's script, to read a run's ATIF export if the run page offers one | separate command | `scripts/atif_summary.py` | `python scripts/atif_summary.py run.atif.json` |
 
 Nothing here changes the graded path when it is off. `tests/test_graph.py` checks that the core
 path is the same with the add-ons off.
