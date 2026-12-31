@@ -26,6 +26,40 @@ He types the secrets himself. Never print `.env`.
    With the Sim Hours MCP connection (authoring endpoint), `my_agent_runs` and `run_debrief` read
    the same for his own ended runs.
 
+## Run-day checklist (practice, then the two graded runs)
+Deadlines (brief): final runs and repo due Sat Jan 2, 11 PM Addis; start the second graded run
+by 9:45 PM Addis; interviews by Sun Jan 3, 6 AM Addis. A graded run takes about 62 minutes.
+
+Before each run
+- [ ] `git pull` and `pip install -e ".[dev]"`; `pytest` all green.
+- [ ] Stop any other agent polling the same relay (the Week 3 agent): one desk per relay.
+- [ ] `credit-desk preflight`: every line ok.
+- [ ] `credit-desk run | tee agent.log` (PowerShell: `| Tee-Object agent.log`), left running.
+- [ ] Endpoint card: Check health, Check contract pass. Then start "The Credit Desk (practice run)".
+
+During the run
+- [ ] agent.log shows `deliver -> {"event_id": ..., "status": "handled" ...}` each week.
+- [ ] No `401` (stop, start a new run), no repeated tool errors in `runs/<id>/steps.jsonl`.
+
+After the run
+- [ ] `credit-desk check-tools runs/<id>` (first run especially), `python scripts/run_summary.py runs/<id> > runs/<id>/SUMMARY.md`.
+- [ ] `python scripts/control_room.py runs/<id>` for the picture.
+- [ ] Debrief from the run page; write `runs/<id>/README.md`: run link, git commit, score, the decision that cost most.
+- [ ] One change at a time, tests green, bench before/after, a row in RESULTS.md.
+
+Known grader pitfalls (staff answers in #all-tenx-support, Dec 25 and 26, Week 3)
+- A deliver reply with a decimal number in it (e.g. a cost of 0.0) was saved as empty, so every
+  case scored wrong_outcome. The desk's replies carry no numbers with decimals; a test checks this.
+- `status` must be handled, accepted, deferred or ignored, and the reply must carry the event_id sent.
+- A case is judged on the deliver reply and the world after the run together.
+- On Dec 31 a classmate reported every Credit Desk practice case as wrong_outcome with all ticks
+  handled; no staff answer yet. If our first practice run shows the same, ask in #all-tenx-support
+  before changing the desk.
+
+Repository visibility (lead tutor, #all-tenx-support, Dec 31): keep it public when you submit, so
+the grader can open it; it may be private until then. The rule is about not handing your policy
+or graded runs to other trainees.
+
 ## 3. Checks for the FIRST practice run (the real data shapes are not known yet)
 Start with `credit-desk check-tools runs/<id>`: it lists the run's tools beside what the desk sends
 and flags any required field the desk can't fill. Then the code reads records by shape and fills

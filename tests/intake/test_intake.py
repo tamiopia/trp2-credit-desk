@@ -46,3 +46,28 @@ def test_frontdoor_answers_a_repeat_deliver_with_its_first_answer(tmp_path: Path
     assert len([c for c in desk.calls if c[0] == "set_limit"]) == 10
     assert fd.call("status", {})["state"] in ("idle", "working")
     assert fd.call("stop", {"stop_id": "s"})["stopped"]
+
+
+def _floats(obj):
+    if isinstance(obj, float):
+        return [obj]
+    if isinstance(obj, dict):
+        return [f for v in obj.values() for f in _floats(v)]
+    if isinstance(obj, list):
+        return [f for v in obj for f in _floats(v)]
+    return []
+
+
+def test_contract_answers_carry_no_decimal_numbers_and_valid_statuses(tmp_path: Path):
+    """Week 3 lesson (staff, Dec 26): a decimal number in a deliver reply saved it as empty and every case
+    scored wrong_outcome. status must be handled, accepted, deferred or ignored, with the event_id sent."""
+    desk = FakeDesk(seed=8)
+    desk.advance()
+    fd = FrontDoor(tmp_path, desk_factory=lambda rid, url, tok: DeskRunner(rid, desk, llm=None, data_dir=tmp_path / "d",
+                                                                             runs_dir=tmp_path / "r"))
+    answers = [fd.call("describe", {}), fd.call("start_session", {"run_id": "r2", "world": {"mcp_url": "https://x", "operator_token": "t"}})]
+    time.sleep(0.2)
+    d = fd.call("deliver", {"event_id": "e9", "kind": "week.opened", "payload": {"week": 1}})
+    answers += [d, fd.call("status", {}), fd.call("stop", {"stop_id": "s9"})]
+    assert d["event_id"] == "e9" and d["status"] in ("handled", "accepted", "deferred", "ignored")
+    assert all(_floats(a) == [] for a in answers)
