@@ -1,0 +1,60 @@
+# Hand-off: running and improving the desk (for Claude Code on Tamagn's computer)
+
+## 1. Set up (once)
+```bash
+git clone https://github.com/tamiopia/trp2-credit-desk && cd trp2-credit-desk
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -e ".[dev]" && pytest                     # all green before anything else
+cp .env.example .env                                  # he fills GROQ_API_KEY, SIMHOURS_RELAY_MCP_URL, SIMHOURS_RELAY_KEY
+```
+He types the secrets himself. Never print `.env`.
+
+## 2. A practice run
+1. Sim Hours → My agents → Endpoints: register the endpoint (relay), as in Week 3.
+2. Start the desk and keep it running: `credit-desk run | tee agent.log` (PowerShell: `| Tee-Object agent.log`).
+3. Check health and Check contract on the endpoint card. If Check contract fails, read the
+   failing field in its report, fix `intake/frontdoor.py` only for that shape, test, retry.
+4. Start a practice run (about 31 real minutes). Leave the process alone until the valuation tick.
+5. Afterwards: `python scripts/run_summary.py runs/<run_id> > runs/<run_id>/SUMMARY.md`, add the
+   run's link, the version (git commit) and its score to `runs/<run_id>/README.md`.
+6. Read the debrief on the run page (and Export → ATIF if offered; then `scripts/atif_summary.py`).
+   With the Sim Hours MCP connection (authoring endpoint), `my_agent_runs` and `run_debrief` read
+   the same for his own ended runs.
+
+## 3. Checks for the FIRST practice run (the real data shapes are not known yet)
+The code reads records by shape and fills tool arguments from tools/list, but check each:
+- `runs/<id>/tools-list.json`: the nine `credit_*` tools are there. Compare each tool's input
+  schema with `tools/node.py SYNONYMS` (borrower, limit, reason, page, chances). If credit_file_outlook
+  takes another shape, fix `shape_value`, add a test in `tests/tools`, rerun.
+- `runs/<id>/steps.jsonl`: every `"node": "tool"` line with `"ok": false` is a mismatch to fix.
+- `runs/<id>/week-01/raw/desk.json` vs `week-01/facts.json`: borrowers, limits, drawn and funds
+  were all found. If capital is not in the desk or the handbook, the cap falls back to 25% of funds
+  (`guard.json` says which): check the handbook for the bank's capital and set it right.
+- `week-01/raw/pages.json`: read the handbook and closed files; compare with `config/policy.yaml`
+  (harsh step 3%, cap 25%, base rate 15%). Change config, not prompts.
+- `week-01/raw/records.json`: statement rows were found (`facts.json` signals have weeks_seen > 0).
+- Ticks: `steps.jsonl` intake lines show each week once; `"duplicate": true` only on repeats.
+- Final tick: `valuation.json` exists. If not, the valuation tick's kind wasn't recognised:
+  fix `FINAL_WORDS` in `intake/frontdoor.py`.
+
+## 4. The improve loop
+1. Pick the decision that cost the most (from the debrief and SUMMARY.md), name it in RESULTS.md.
+2. Make one general change (a rule in config, a signal, the prompt's method), never a borrower-
+   or world-specific rule.
+3. `pytest` green; `python -m replay.bench --seeds 1 2 3 --label <change>` before and after.
+4. Next practice run; compare SUMMARY.md and the debrief with the run before.
+5. Keep the change only if it helped on more than one quarter; write what held for one quarter
+   and what carries over.
+
+## 5. What is still open
+- Real shapes of the desk's records and of credit_file_outlook (section 3).
+- The bank's capital for the cap (section 3).
+- `CREDIT_POLICY.md` is a draft of what the code does: Tamagn writes the final one himself.
+- `RESULTS.md` and `runs/` fill in from real runs.
+- Langfuse: set the keys to see traces; `cost.jsonl` works without them.
+- The control-room view (read-only over runs/) is not built yet.
+
+## 6. Lessons already applied
+See the table in `docs/PLAN.md`. The ones to watch in real runs: deliver answered fast
+(Week 2), cost in one gateway (Week 3 cost 0/5), no action after a held move (MW-17), no
+duplicate after a retry (MW-18) or a restart, caps in code (MW-09), names discovered not guessed.

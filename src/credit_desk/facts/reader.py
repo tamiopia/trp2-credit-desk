@@ -32,9 +32,18 @@ def parse_desk(raw: Any) -> DeskSnapshot:
                         borrowers=rows, record_id=f"desk:w{int(week) if week is not None else 0}", raw=raw)
 
 
-def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None) -> dict[str, Any]:
-    desk_raw = tools.call("read_desk")
-    desk = parse_desk(desk_raw)
+def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
+              tries: int = 6, wait_s: float = 5.0) -> dict[str, Any]:
+    import time
+
+    for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
+        desk_raw = tools.call("read_desk")
+        desk = parse_desk(desk_raw)
+        if desk.borrowers:
+            break
+        if runlog:
+            runlog.step("desk_not_ready", attempt=i + 1, raw=desk_raw)
+        time.sleep(wait_s)
     week = desk.week if desk.week is not None else (week_hint or 0)
     pages = dict(have_pages or {})
     for p in PAGES:

@@ -22,8 +22,8 @@ tick:
   length: 1                     # one virtual day is one week on the desk
 
 sim_hours:
-  base_url_env: SIM_HOURS_BASE_URL
-  token_env: SIM_HOURS_TOKEN
+  relay_url_env: SIMHOURS_RELAY_MCP_URL   # the endpoint relay; the run's tool address comes in start_session
+  relay_key_env: SIMHOURS_RELAY_KEY
 
 memory:
   namespace: credit_desk

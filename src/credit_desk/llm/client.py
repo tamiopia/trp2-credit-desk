@@ -99,5 +99,13 @@ class LLMClient:
                 raise
             except Exception as e:  # rate limits, timeouts, 5xx: back off and try again
                 last = e
+                body = getattr(e, "body", None)
+                err = (body or {}).get("error", body) if isinstance(body, dict) else None
+                gen = err.get("failed_generation") if isinstance(err, dict) else None
+                if isinstance(gen, str) and gen.strip():   # Groq rejected the schema check: use what it wrote
+                    try:
+                        return LLMResult(_parse_json(gen), model, 0, 0, 0.0)
+                    except LLMError:
+                        pass
                 time.sleep(min(8.0, 0.5 * 2**attempt) + random.random() * 0.25)
         raise LLMError(f"model call failed after {self.retries} tries: {last}")

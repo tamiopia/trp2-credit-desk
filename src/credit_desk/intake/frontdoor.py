@@ -135,8 +135,12 @@ class FrontDoor:
         self.answers.put("session:current", self.session)
         self.killed = False
         if self.desk_factory:
-            self._make_runner(self.session)
-            threading.Thread(target=self.runner.open, daemon=True).start()
+            try:
+                self._make_runner(self.session)
+                threading.Thread(target=self.runner.open, daemon=True).start()
+            except Exception as e:      # still answer: the run's log shows why nothing is worked
+                self.runner = None
+                return self.answers.put(f"start:{rid}", {"accepted": True, "message": f"session {rid} accepted; desk not opened: {str(e)[:120]}"})
         return self.answers.put(f"start:{rid}", {"accepted": True, "message": f"session {rid} accepted; opening the desk"})
 
     def deliver(self, args: dict) -> dict:
