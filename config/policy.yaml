@@ -1,0 +1,11 @@
+# Guard rules. The guard checks every allocation against these before anything is scheduled.
+# Each rule: id, description, applies_to (action names, or "*"), and either a limit or a block.
+# Kept empty on purpose: write the rules from the brief, not from guesses.
+
+rules: []
+
+# Example shape (not active):
+# - id: G-001
+#   description: one action per subject per tick
+#   applies_to: ["*"]
+#   max_per_subject_per_tick: 1

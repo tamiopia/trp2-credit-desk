@@ -1,0 +1,33 @@
+# Desk settings. Secrets are never written here: only the names of the env vars that hold them.
+
+models:
+  judge: groq:openai/gpt-oss-120b         # the main model
+  notes_reader: groq:openai/gpt-oss-20b   # small model, officer visit notes only
+  fallback: []                            # e.g. [groq:openai/gpt-oss-20b]
+
+llm:
+  api_key_env: GROQ_API_KEY
+  max_tokens: 2048
+  temperature: 0
+  retries: 3
+
+tracing:
+  enabled: true                 # stays off when the keys below are not set
+  public_key_env: LANGFUSE_PUBLIC_KEY
+  secret_key_env: LANGFUSE_SECRET_KEY
+  host_env: LANGFUSE_HOST
+
+tick:
+  length: 1                     # simulated days per tick (TODO: set from the world)
+
+sim_hours:
+  base_url_env: SIM_HOURS_BASE_URL
+  token_env: SIM_HOURS_TOKEN
+
+memory:
+  namespace: credit_desk
+
+# Optional add-ons. Both are OFF by default, so the graded core path is the same with or without them.
+features:
+  override_log: false           # escalation saves officer overrides to memory; replay bench reruns them
+  borrower_explanation: false   # judge adds one plain sentence a borrower could read to each decision

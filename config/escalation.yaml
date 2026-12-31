@@ -1,0 +1,9 @@
+# What goes to a person instead of being acted on. The escalation step runs right after the guard.
+# A guard verdict with needs_human: true always escalates. Add triggers below from the brief.
+
+triggers: []
+
+# Example shape (not active):
+# - id: E-001
+#   description: judge confidence below threshold
+#   when: {confidence_below: 0.6}

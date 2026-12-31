@@ -1,0 +1,53 @@
+"""The small model that reads officer visit notes.
+
+Visit notes are subjective, so the reader fills only a fixed list of fields, and every field must
+point to record ids it was given. Anything else the model writes is dropped here, in code.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from ..schemas import CallCost, NoteReading, RawEvent
+from ..settings import load_prompt
+from ..state import DeskContext
+
+# TODO: fill from the Week 4 brief. While empty, no model call is made.
+NOTE_FIELDS: list[str] = []
+
+
+def note_schema(fields: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["fields", "record_ids"],
+        "properties": {
+            "fields": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": fields,
+                "properties": {f: {"type": ["string", "number", "boolean", "null"]} for f in fields},
+            },
+            "record_ids": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+
+
+def read_note(note: RawEvent, ctx: DeskContext, fields: list[str] | None = None) -> tuple[NoteReading, CallCost | None]:
+    fields = NOTE_FIELDS if fields is None else fields
+    allowed_ids = [note.event_id, *note.payload.get("record_ids", [])]
+    reading = NoteReading(note_id=note.event_id, subject_id=note.subject_id or "", record_ids=[])
+    if not fields or ctx.llm is None:
+        return reading, None
+    model = ctx.settings.get("models", {}).get("notes_reader", "groq:openai/gpt-oss-20b")
+    res = ctx.llm.complete_json(
+        model=model,
+        system=load_prompt("notes_reader"),
+        user={"note": note.payload.get("text", ""), "fields": fields, "record_ids": allowed_ids},
+        schema=note_schema(fields),
+        name="note_reading",
+    )
+    got = res.data.get("fields", {}) or {}
+    reading.fields = {k: v for k, v in got.items() if k in fields and v is not None}
+    reading.record_ids = [r for r in res.data.get("record_ids", []) if r in allowed_ids]
+    cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out, cost_usd=res.cost_usd)
+    return reading, cost
