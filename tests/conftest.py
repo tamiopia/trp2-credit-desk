@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import os
 from typing import Any
 
 import pytest
@@ -11,6 +12,10 @@ from credit_desk.graph import make_context
 from credit_desk.llm import LLMResult
 from credit_desk.schemas import BorrowerRow, DeskSnapshot, Judgment, RawEvent, TickInput
 from credit_desk.settings import load_settings
+
+
+# Set but empty, so loading .env doesn't fill them in: no test sends traces to a real Langfuse.
+os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""
 
 
 class FakeLLM:

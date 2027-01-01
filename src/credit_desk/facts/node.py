@@ -40,7 +40,8 @@ def signals_for(bid: str, series: list[dict], limit: float | None, drawn: float 
     dchg = round(drawns[-1] - drawns[-5], 1) if len(drawns) >= 5 else None
     head = round(limit - drawn, 1) if limit is not None and drawn is not None else None
     use = round(drawn / limit * 100, 1) if limit and drawn is not None else None
-    return Signals(subject_id=bid, weeks_seen=len(series), inflow_recent=recent and round(recent, 1),
+    peak = max([d for d in (*drawns[-8:], drawn) if d is not None], default=None)
+    return Signals(subject_id=bid, peak_drawn=peak, weeks_seen=len(series), inflow_recent=recent and round(recent, 1),
                    inflow_earlier=earlier and round(earlier, 1), inflow_trend_pct=trend, drawn_change=dchg,
                    headroom=head, use_pct=use, record_ids=[rec_id])
 

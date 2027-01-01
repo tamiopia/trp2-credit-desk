@@ -1,0 +1,431 @@
+"""Scenario bench: small made-up books, each built to bring out one kind of failure.
+
+  python -m replay.scenarios [--only short_funds ...] [--label before]
+
+Every scenario plays a whole quarter with the real parts of the desk against RuleDesk, a desk that
+keeps the handbook's general rules (funds in use, trims for harsh steps, suppliers kept waiting,
+five weeks over the limit, customers that leave, statements of one to eight weeks). The model is
+replaced by a scripted judge that only sees what the real judge is shown, so results repeat and
+cost nothing. Borrowers and figures are invented; none come from a Sim Hours world.
+Results go to runs/scenarios-<label>.json.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from credit_desk.llm import LLMResult
+from credit_desk.schemas import TickInput
+from credit_desk.settings import load_settings
+from credit_desk.tools.fake_desk import SCHEMAS, misfits
+from credit_desk.tools.mcp import McpError
+from credit_desk.tools.node import map_args
+
+ROOT = Path(__file__).resolve().parents[1]
+WEEKS = 13
+
+
+def refuse(tool: str, code: str) -> None:
+    raise McpError(f"{tool}: refused: {code}", code=code)
+
+
+def B(limit: float, need: float, change: Callable[[int], float], *, choice: bool = False, worth: float = 2500,
+      lots: dict[int, float] | None = None, leaves: int | None = None, note: str = "Never late. Steady profit.") -> dict:
+    """One borrower: what it needs to borrow moves by change(week); lots are purchases it makes if they fit."""
+    return dict(limit=float(limit), opening=float(limit), need=float(need), change=change, choice=choice, worth=worth,
+                lots=lots or {}, leaves=leaves, note=note, drawn=min(need, limit), waiting=0.0, over=0, status="trading",
+                security=None, skipped=0, bought=0, hist=[])
+
+
+class RuleDesk:
+    """The handbook's rules, played by code."""
+
+    def __init__(self, book: dict[str, dict], funds: float):
+        self.b, self.funds, self.week = book, float(funds), 0
+        self.opening_funds = float(funds)
+        self.cap = max(x["limit"] for x in book.values()) * 3
+        self.harsh: list[int] = []
+        self.calls: list[tuple[str, dict]] = []
+        self.refused: list[str] = []
+        self.outlooks: dict[int, dict] = {}
+        self.visits: list[tuple[int, str]] = []
+        self.interest = 0.0
+        for i in range(-12, 0):                 # a quarter of history, drifting up to today's need
+            for x in book.values():
+                self._line(x, i + 1, x["need"] * (1 + 0.004 * i), 0.0)
+
+    @staticmethod
+    def _line(x: dict, week: int, drawn: float, change: float) -> None:
+        turn = x["opening"] * 0.25
+        x["hist"].append({"week": week, "money_in": round(turn - change / 2), "money_out": round(turn + change / 2),
+                          "balance_owed": round(drawn)})
+
+    def in_use(self) -> float:
+        return sum(x["drawn"] if x["status"].startswith("stopped") else max(x["limit"], x["drawn"]) for x in self.b.values())
+
+    def advance(self) -> None:
+        for x in self.b.values():
+            if x["status"] != "trading":
+                continue
+            if x["leaves"] is not None and self.week >= x["leaves"]:
+                x.update(status="left the bank", drawn=0.0, limit=0.0, need=0.0)
+                continue
+            d = x["change"](self.week)
+            lot = x["lots"].get(self.week, 0.0)
+            if lot and x["need"] + d + lot <= x["limit"]:
+                x["bought"] += 1
+                d += lot * 0.1                  # bought, mostly sold on within the week
+            elif lot:
+                x["skipped"] += 1
+            x["need"] = max(0.0, x["need"] + d)
+            x["waiting"] = min(max(0.0, x["need"] - x["limit"]), x["opening"] / 8)
+            x["drawn"] = x["need"] - x["waiting"]
+            x["over"] = x["over"] + 1 if x["drawn"] > x["limit"] + 0.5 else 0
+            self.interest += x["drawn"] * 0.0035
+            self._line(x, self.week, x["drawn"], d)
+            if x["over"] >= 5:
+                x["status"] = "stopped trading"
+        self.week += 1
+
+    def _harsh(self) -> None:
+        self.harsh.append(self.week)
+        if sum(1 for w in self.harsh if w > self.week - 4) > 2:
+            self.funds = round(self.funds * 0.985, 1)
+
+    # ---------------------------------------------------------------- tools
+    def discover(self) -> dict:
+        return {}
+
+    def call(self, logical: str, **kw: Any) -> Any:
+        self.calls.append((logical, kw))
+        args = map_args(SCHEMAS[logical], kw)
+        bad = misfits(SCHEMAS[logical], args)
+        if bad:
+            raise McpError(f"{logical}: {'; '.join(bad)}", code="invalid_args")
+        try:
+            return getattr(self, f"_t_{logical}")(**args)
+        except McpError as e:
+            self.refused.append(str(e))
+            raise
+
+    def _t_open_desk(self) -> dict:
+        return {"ok": True, "already_open": False}
+
+    def _t_read_desk(self) -> dict:
+        rows = [{"id": i, "name": f"{i} Trading", "sector": "Wholesale", "limit": round(x["limit"]), "drawn": round(x["drawn"]),
+                 "weeks_over_limit": x["over"], "suppliers_waiting": round(x["waiting"]),
+                 "security": "registered" if x["security"] is not None else "none", "group": "", "status": x["status"]}
+                for i, x in self.b.items()]
+        return {"week": self.week, "funds": round(self.funds), "unallocated": round(self.funds - self.in_use()),
+                "one_borrower_or_group_limit": round(self.cap), "open": True, "events": [], "borrowers": rows}
+
+    def _t_read_file(self, borrower: str) -> dict:
+        x = self.b[borrower]
+        return {"id": borrower, "name": f"{borrower} Trading", "sector": "Wholesale", "group": "", "notes": x["note"],
+                "valued_last_year": x["worth"], "asks_for": 0}
+
+    def _t_read_statement(self, borrower: str, from_week: int, to_week: int) -> dict:
+        if not 1 <= to_week - from_week + 1 <= 8:
+            refuse("read_statement", "one_to_eight_weeks")
+        return {"borrower": borrower, "lines": [h for h in self.b[borrower]["hist"] if from_week <= h["week"] <= to_week]}
+
+    def _t_read_page(self, page: str) -> dict:
+        return {"text": f"{page}: made-up bank. Limits use the desk's funds."}
+
+    def _t_set_limit(self, borrower: str, limit: int, reason: str) -> dict:
+        x = self.b[borrower]
+        if x["status"] != "trading":
+            refuse("set_limit", "file_closed")
+        free = self.funds - self.in_use()
+        more = max(limit, x["drawn"]) - max(x["limit"], x["drawn"])
+        if limit > x["limit"] and (free < 0 or more > free + 1):
+            refuse("set_limit", "over_funds")
+        if limit < x["drawn"] - 1 and limit < x["limit"] * 0.97:
+            self._harsh()
+        x["limit"] = float(limit)
+        return {"ok": True, "borrower": borrower, "limit": limit}
+
+    def _t_ask_security(self, borrower: str, reason: str) -> dict:
+        x = self.b[borrower]
+        if x["status"] != "trading":
+            refuse("ask_security", "file_closed")
+        self._harsh()
+        x["security"] = self.week
+        if x["choice"]:
+            x["leaves"] = self.week
+        return {"ok": True, "borrower": borrower}
+
+    def _t_send_officer(self, borrower: str) -> dict:
+        if sum(1 for w, _ in self.visits if w == self.week) >= 2:
+            refuse("send_officer", "two_visits_a_week")
+        self.visits.append((self.week, borrower))
+        return {"seen": "The shop is open and the staff are at work."}
+
+    def _t_file_outlook(self, chances: dict) -> dict:
+        self.outlooks[self.week] = dict(chances)
+        return {"ok": True}
+
+    def value(self) -> dict[str, Any]:
+        """The handbook's book value, after another thirteen weeks with the limits left as they are."""
+        for _ in range(WEEKS):
+            self.advance()
+        loss = worth = above = 0.0
+        for x in self.b.values():
+            if x["status"].startswith("stopped"):
+                got = 0.35 + (0.10 if x["security"] is not None else 0.0)
+                loss += x["drawn"] * (1 - got)
+            elif x["status"] == "trading":
+                lots = x["skipped"] + x["bought"]
+                worth += x["worth"] * (1 - (2 / 3) * (x["skipped"] / lots if lots else 0))
+                above += max(0.0, x["drawn"] - x["limit"]) / 2
+        out = {i for i, x in self.b.items() if x["status"].startswith("stopped")}
+        sq = [(p / 100 - (i in out)) ** 2 for o in self.outlooks.values() for i, p in o.items()]
+        return {"book": round(self.interest - loss + worth - above), "stopped": sorted(out),
+                "left": sorted(i for i, x in self.b.items() if x["status"].startswith("left")),
+                "brier": round(sum(sq) / len(sq), 3) if sq else None}
+
+
+class ScriptedJudge:
+    """Stands in for the model and judges as it did in the practice runs: a borrower with no warning
+    sign gets a small raise, one with warning signs is held, asked for security, and its outlook
+    climbs week by week. It reads only the case the judge part builds."""
+
+    def __init__(self) -> None:
+        self.cases: list[dict] = []
+        self.reasons: dict[tuple[int, str], str] = {}
+
+    def complete_json(self, model: str, system: str, user: dict, schema: dict, name: str = "answer") -> LLMResult:
+        if name != "judgment":
+            return LLMResult(data={"fields": {}, "record_ids": []}, model=model, tokens_in=0, tokens_out=0, cost_usd=0.0)
+        self.cases.append(user)
+        row = user["desk_row"]
+        before = (user.get("last_week_note") or {}).get("outlook_pct", 10.0)
+        over = row.get("weeks_over_limit") or 0
+        late = "Late" in str(user.get("file"))
+        sign = bool(user["zombie_flags"]) or late or over > 0
+        out = min(95.0, before + 10) if sign else max(5.0, before - 3)
+        limit = row["limit"] or 0
+        up = not sign and out < 15
+        data = {"decision": "raise" if up else "hold", "proposed_limit": round(limit * 1.08) if up else limit,
+                "ask_security": sign and out >= 20, "outlook_pct": out, "visit_value": 0.6 if sign else 0.2,
+                "rationale": "raise, steady business" if up else "hold, the limit stays as it is",
+                "cited_record_ids": user["record_ids_you_may_cite"][:3], "confidence": 0.8}
+        return LLMResult(data=data, model=model, tokens_in=0, tokens_out=0, cost_usd=0.0)
+
+
+def play(desk: RuleDesk, judge: ScriptedJudge, runs: Path, name: str) -> list[dict]:
+    """A quarter; gives each week's allocator and scheduler view of the book."""
+    from langgraph.store.memory import InMemoryStore
+
+    from credit_desk.runner import DeskRunner
+
+    s = load_settings()
+    s["tracing"] = {**s.get("tracing", {}), "enabled": False}
+    r = DeskRunner(name, desk, llm=judge, settings=s, store=InMemoryStore(), runs_dir=runs, data_dir=runs / "data")
+    r.open()
+    weeks = []
+    for w in range(1, WEEKS + 1):
+        desk.advance()
+        before = {i: dict(limit=x["limit"], drawn=x["drawn"], status=x["status"]) for i, x in desk.b.items()}
+        res = r.work(TickInput(tick_id=f"w{w}", week=w))
+        weeks.append({"week": w, "before": before, "after": {i: x["limit"] for i, x in desk.b.items()}, "summary": res["summary"],
+                      "sent": [a for a in res["state"].get("scheduled", []) if a.sent], "free": desk.funds - desk.in_use()})
+    return weeks
+
+
+# ------------------------------------------------------------------------------------ scenarios
+def flat(_: int) -> float:
+    return 0.0
+
+
+def climb(by: float, start: int = 0, until: int = 99, back: float = 0.0) -> Callable[[int], float]:
+    """Needs `by` more each week from start, then `back` in the week the payer pays, then no change."""
+    return lambda w: by if start <= w < until else (-back if w == until else 0.0)
+
+
+def season(by: float, start: int, top: int) -> Callable[[int], float]:
+    """A steady business that borrows more for a few weeks and pays it back after."""
+    return lambda w: by if start <= w < top else (-by if top <= w < 2 * top - start else 0.0)
+
+
+Check = tuple[str, bool, str]
+
+
+def cut_below_need(weeks: list[dict], ids: list[str]) -> list[str]:
+    """Healthy borrowers cut to less than a tenth above what they had drawn."""
+    return [f"{i} w{w['week']}" for w in weeks for i in ids if w["before"][i]["status"] == "trading"
+            and w["after"][i] < w["before"][i]["limit"] - 1 and w["after"][i] < w["before"][i]["drawn"] * 1.1]
+
+
+def short_funds(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Money runs short while healthy borrowers have unused room and weak ones are growing."""
+    book = {"H1": B(5600, 1500, season(450, 4, 9), choice=True, lots={6: 900, 8: 900}), "H2": B(5200, 3600, season(250, 3, 7), lots={5: 600, 9: 600}),
+            "H3": B(4400, 2900, flat, lots={5: 700, 9: 700}), "H4": B(6000, 4700, season(150, 2, 8)),
+            "W1": B(6400, 5300, climb(260), note="Late 11 days. Loss."), "W2": B(7000, 5600, climb(300), note="Late 9 days. Loss."),
+            "W3": B(6000, 4900, flat, note="Late 20 days. Loss. Orders falling.")}
+    d = RuleDesk(book, 39000)
+    weeks = play(d, ScriptedJudge(), runs, "short_funds")
+    healthy = ["H1", "H2", "H3", "H4"]
+    starved, v = cut_below_need(weeks, healthy), d.value()
+    return d, [("no healthy borrower is cut to what it has drawn", not starved, ", ".join(starved[:6]) or "none"),
+               ("the healthy ones are still with us at valuation", not set(healthy) & set(v["stopped"] + v["left"]), f"stopped {v['stopped']}, left {v['left']}"),
+               ("no profitable purchase skipped", not sum(book[h]["skipped"] for h in healthy), f"{sum(book[h]['skipped'] for h in healthy)} skipped"),
+               ("the risky one's unused room is freed first", weeks[2]["after"]["W3"] < 5300, f"W3 limit in week 3 {weeks[2]['after']['W3']:.0f}, drawn 4900"),
+               ("book", True, str(v["book"]))]
+
+
+def over_limit_streak(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """One borrower goes over its limit until its payer pays; another never recovers."""
+    book = {"V1": B(5000, 4600, climb(220, 0, 9, back=2300), note="Never late. Its main customer is slow to pay."),
+            "D1": B(5000, 4700, climb(420), note="Late 30 days. Loss. Sales falling."),
+            "H1": B(5000, 2500, flat), "H2": B(5000, 3000, flat)}
+    d = RuleDesk(book, 22500)
+    weeks = play(d, ScriptedJudge(), runs, "over_limit_streak")
+    up = [w["week"] for w in weeks if w["after"]["V1"] > w["before"]["V1"]["limit"] + 1]
+    fed = d.b["D1"]["limit"]
+    v = d.value()
+    return d, [("the one that recovers is carried past five weeks", "V1" not in v["stopped"], f"stopped {v['stopped']}"),
+               ("a decision comes before the fourth week over", bool(up) and up[0] <= 9, f"raised in weeks {up}"),
+               ("the one that can't recover isn't fed", fed <= 5000 * 1.25, f"limit {fed:.0f}"),
+               ("book", True, str(v["book"]))]
+
+
+def many_harsh_steps(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Warning signs on most of the book in the same weeks."""
+    book = {f"W{i}": B(5000, 4500 + 30 * i, climb(60), note="Late 12 days. Profit thin.") for i in range(1, 7)}
+    book["H1"] = B(5000, 2500, flat)
+    d = RuleDesk(book, 36500)
+    play(d, ScriptedJudge(), runs, "many_harsh_steps")
+    most = max((sum(1 for h in d.harsh if w - 4 < h <= w) for w in range(1, 14)), default=0)
+    kept, v = d.funds, d.value()
+    return d, [("at most two harsh steps in any four weeks", most <= 2, f"most was {most}"),
+               ("head office trims nothing", kept >= d.opening_funds, f"funds {d.opening_funds:.0f} -> {kept:.0f}"),
+               ("security is still asked for where it's needed", len(d.harsh) >= 2, f"{len(d.harsh)} requests"),
+               ("book", True, str(v["book"]))]
+
+
+def our_own_squeeze(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """A good borrower with a choice of bank; the desk is short early, then money comes back."""
+    book = {"G1": B(5600, 1400, season(500, 4, 9), choice=True, worth=3500), "G2": B(5000, 2400, season(300, 4, 8), choice=True, worth=3000),
+            "R1": B(7000, 6600, climb(330, 0, 7, back=5200), note="Late 5 days once. Large receivables."),
+            "R2": B(6000, 5600, climb(300, 0, 7, back=4600), note="Late 4 days once. Large receivables.")}
+    d = RuleDesk(book, 23800)
+    weeks = play(d, ScriptedJudge(), runs, "our_own_squeeze")
+    asked = [a.subject_id for w in weeks for a in w["sent"] if a.action == "ask_security"]
+    short = sum(1 for w in weeks for g in ("G1", "G2") if w["before"][g]["drawn"] >= w["before"][g]["limit"] > 0)
+    v = d.value()
+    return d, [("no security asked of a borrower we squeezed", not {"G1", "G2"} & set(asked), f"asked {asked}"),
+               ("neither leaves nor stops", not {"G1", "G2"} & set(v["left"] + v["stopped"]), f"left {v['left']}, stopped {v['stopped']}"),
+               ("weeks the two sat at their limit", short <= 2, str(short)),
+               ("book", True, str(v["book"]))]
+
+
+def borrower_leaves(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """A borrower repays and moves to another bank in week 3; others could use the money."""
+    book = {"L1": B(6000, 2000, flat, leaves=3), "N1": B(5000, 4700, climb(130)), "N2": B(5000, 4650, climb(120)),
+            "H1": B(5000, 2500, flat)}
+    d, judge = RuleDesk(book, 21200), ScriptedJudge()
+    weeks = play(d, judge, runs, "borrower_leaves")
+    asked = sum(1 for c in judge.cases if c["borrower_id"] == "L1" and c["week"] >= 4)
+    filed = d.outlooks.get(10, {}).get("L1")
+    sent = [a.action for w in weeks[4:] for a in w["sent"] if a.subject_id == "L1"]
+    v = d.value()
+    return d, [("no model call for a closed file", asked == 0, f"{asked} calls"),
+               ("its chance of stopping is filed low", filed is not None and filed <= 5, f"{filed}%"),
+               ("nothing is sent to it", not sent, str(sent)),
+               ("the freed money keeps the others trading", not {"N1", "N2"} & set(v["stopped"]), f"stopped {v['stopped']}"),
+               ("book", True, str(v["book"]))]
+
+
+def statement_window(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Statements come one to eight weeks at a time; a refusal must show, and nothing unread may be cited."""
+    book = {"S1": B(5000, 3000, flat), "S2": B(5000, 3000, climb(50))}
+    d, judge = RuleDesk(book, 11000), ScriptedJudge()
+    play(d, judge, runs, "statement_window")
+    no = sum("one_to_eight" in x for x in d.refused)
+    seen = min(c["signals"]["weeks_seen"] for c in judge.cases)
+    d2, j2 = RuleDesk({"S1": B(5000, 3000, flat), "S2": B(5000, 3000, flat)}, 11000), ScriptedJudge()
+    d2._t_read_statement = lambda **_: refuse("read_statement", "records_closed")       # the tool refuses whatever we ask
+    weeks = play(d2, j2, runs, "statement_refused")
+    cites = sum(any(i.startswith("statement:") for i in c["record_ids_you_may_cite"]) for c in j2.cases)
+    return d, [("no statement read is refused", no == 0, f"{no} refused"),
+               ("eight weeks of account history seen", seen >= 8, f"{seen} weeks"),
+               ("a refused read shows in the week's summary", "0 errors" not in weeks[0]["summary"], weeks[0]["summary"]),
+               ("an unread statement can't be cited", cites == 0, f"offered in {cites} of {len(j2.cases)} cases"),
+               ("book", True, str(d.value()["book"]))]
+
+
+def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
+    """A run starts on a desk that was stopped, and week 1 arrives while the session is still being made."""
+    import threading
+
+    from credit_desk.intake.frontdoor import FrontDoor
+
+    class Desk:
+        worked: list = []
+
+        def open(self) -> None: ...
+
+        def close(self) -> None: ...
+
+        def work(self, tick: TickInput) -> dict:
+            self.worked.append(tick.week)
+            return {"summary": f"week {tick.week}"}
+
+    made = []
+
+    def slow(rid: str, url: str | None, token: str | None) -> Desk:
+        time.sleep(0.5)
+        made.append(Desk())
+        made[-1].worked = []
+        return made[-1]
+
+    fd = FrontDoor(Path(tempfile.mkdtemp()), desk_factory=slow)
+    start = {"world": {"mcp_url": "https://x", "operator_token": "t"}}
+    fd.call("start_session", {"run_id": "old", **start})
+    fd.call("stop", {"stop_id": "s"})
+    due = {"_deadline_wall_ms": (time.time() + 25) * 1000}
+    t = threading.Thread(target=fd.call, args=("start_session", {"run_id": "new", **start}))
+    t.start()
+    time.sleep(0.1)
+    a = fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}, **due})
+    t.join()
+    worked = made[-1].worked
+    lost = FrontDoor(Path(tempfile.mkdtemp()), desk_factory=slow)
+    b = lost.call("deliver", {"event_id": "W01", "payload": {"week": 1}, "_deadline_wall_ms": (time.time() + 16) * 1000})
+    return None, [("week 1 is worked", worked == [1], f"worked {worked}, answer {a['status']}: {a['summary']}"),
+                  ("with no session the answer isn't 'handled'", b["status"] != "handled", f"{b['status']}: {b['summary']}")]
+
+
+SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
+                                    statement_window, message_right_after_start)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", nargs="+", choices=list(SCENARIOS), default=list(SCENARIOS))
+    ap.add_argument("--label", default="latest")
+    a = ap.parse_args(argv)
+    rows = []
+    for name in a.only:
+        _, checks = SCENARIOS[name](Path(tempfile.mkdtemp()))
+        real = [c for c in checks if c[0] != "book"]
+        book = next((c[2] for c in checks if c[0] == "book"), None)
+        rows.append({"scenario": name, "passed": sum(c[1] for c in real), "checks": len(real), "book": book and int(book),
+                     "detail": [{"check": c[0], "ok": bool(c[1]), "seen": c[2]} for c in real]})
+        print(f"{name}: {rows[-1]['passed']}/{len(real)}" + (f", book {book}" if book else ""))
+        for c in real:
+            print(f"   {'ok  ' if c[1] else 'FAIL'} {c[0]}: {c[2]}")
+    out = ROOT / "runs" / f"scenarios-{a.label}.json"
+    out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    print(f"{sum(r['passed'] for r in rows)}/{sum(r['checks'] for r in rows)} checks, {out.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

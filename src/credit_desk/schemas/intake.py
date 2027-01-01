@@ -40,6 +40,9 @@ class BorrowerRow(BaseModel):
     limit: float | None = None
     drawn: float | None = None
     status: str = ""                   # e.g. trading / stopped, when the desk says
+    weeks_over: int = 0                # weeks running over its limit, when the desk says
+    waiting: float = 0.0               # money its suppliers are waiting for
+    security: str = ""                 # e.g. none / registered
     extra: dict[str, Any] = Field(default_factory=dict)
 
 

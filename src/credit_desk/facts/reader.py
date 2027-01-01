@@ -25,12 +25,16 @@ def parse_desk(raw: Any) -> DeskSnapshot:
     rows = []
     for r in shape.find_borrower_rows(raw):
         bid = shape.borrower_id_of(r) or ""
-        limit, lk = shape.get_num(r, "limit")
+        over, ok = shape.get_num(r, "weeks_over")       # before the limit: its name may hold the word too
+        limit, lk = shape.get_num(r, "limit", exclude=[ok] if ok else [])
         drawn, _ = shape.get_num(r, "drawn", exclude=[lk] if lk else [])
+        waiting, _ = shape.get_num(r, "waiting")
+        sec_k = shape.find_key(r, "security")
         name_k = shape.find_key(r, "name", exclude=[shape.find_key(r, "id") or ""])
         st_k = shape.find_key(r, "status")
         rows.append(BorrowerRow(borrower_id=bid, name=str(r.get(name_k, "")) if name_k else "",
                                 limit=limit, drawn=drawn, status=str(r.get(st_k, "")) if st_k else "",
+                                weeks_over=int(over or 0), waiting=waiting or 0.0, security=str(r.get(sec_k) or "") if sec_k else "",
                                 extra={k: v for k, v in r.items() if not isinstance(v, (dict, list))}))
     return DeskSnapshot(week=int(week) if week is not None else None, funds=funds, capital=capital,
                         borrower_cap=cap, borrowers=rows, record_id=f"desk:w{int(week) if week is not None else 0}", raw=raw)

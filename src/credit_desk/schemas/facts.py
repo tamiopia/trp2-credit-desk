@@ -37,4 +37,5 @@ class Signals(BaseModel):
     drawn_change: float | None = None       # drawn now minus drawn 4 weeks ago
     headroom: float | None = None           # limit minus drawn
     use_pct: float | None = None            # drawn as % of limit
+    peak_drawn: float | None = None         # the most drawn in the last 8 weeks, today included
     record_ids: list[str] = Field(default_factory=list)
