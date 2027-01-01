@@ -4,7 +4,8 @@ reading one screen is one check). Rules and numbers come from config/policy.yaml
   G-NUM    the limit is a number, not negative
   G-MOVE   a raise is at most max_raise_pct of the old limit in one week
   G-HARSH  a limit below drawn and more than 3% under the old limit is a harsh step: corrected to
-           the drawn amount unless the judge's outlook is at least harsh_ok_outlook_pct
+           the drawn amount unless the judge's outlook is at least harsh_ok_outlook_pct and the
+           desk has harsh steps left in this four-week window (each one too many trims its funds)
   G-CAP    one borrower's exposure (limit or drawn, higher) at most the desk page's own figure for one
            borrower or group, else cap_pct of capital
   G-GROUP  the same cap for a group of borrowers with the same owners, counted together
@@ -14,6 +15,7 @@ A corrected move is allowed with the corrected limit; every correction is one li
 """
 from __future__ import annotations
 
+from ..risk import harsh_left
 from ..schemas import GuardVerdict
 from ..state import DeskContext, DeskState
 
@@ -40,6 +42,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     harsh_ok = float((pol.get("moves") or {}).get("harsh_ok_outlook_pct", 70.0))
     cap, cap_basis = cap_amount(desk, pol)
     js = {j.subject_id: j for j in state.get("judgments", [])}
+    steps = harsh_left(ctx, state.get("week") or 0)
     lines: list[dict] = []
     new: dict[str, float] = {}
     rules: dict[str, list[str]] = {}
@@ -64,7 +67,11 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         v = new[bid]
         if v < drawn and v < old * (1 - harsh_pct):
             outlook = js[bid].outlook_pct if bid in js else 0.0
-            if outlook < harsh_ok:
+            if outlook >= harsh_ok and steps > 0:
+                steps -= 1
+            elif outlook >= harsh_ok:
+                fix(bid, "G-HARSH", v, drawn, "no harsh step left in this window: set to drawn")
+            else:
                 fix(bid, "G-HARSH", v, drawn, f"harsh step below drawn with outlook {outlook:.0f}% < {harsh_ok:.0f}%: set to drawn")
         if cap is not None and max(new[bid], drawn) > cap:
             fix(bid, "G-CAP", new[bid], max(min(new[bid], cap), 0.0) if drawn <= cap else drawn,

@@ -22,6 +22,10 @@ moves:
   harsh_step_pct: 3           # brief: below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
 
+  harsh_max: 2                # handbook: each harsh step after the second...
+  harsh_window_weeks: 4       # ...within four weeks trims the desk's funds, so the desk takes no more than that
+  security_min_outlook_pct: 25   # security is a harsh step too: not asked of a borrower below this outlook
+
 outlook:
   weeks: [2, 6, 10]           # file outlooks at the close of these weeks
   base_rate_pct: 15           # used when the model can't judge (check against the closed files)

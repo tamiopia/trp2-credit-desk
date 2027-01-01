@@ -8,7 +8,7 @@ def setup(week=2):
     d = desk(("B01", 6000, 5000), ("B02", 6000, 5000), ("B03", 6000, 5000), week=week)
     vs = [GuardVerdict(subject_id=b, action="set_limit", judgment_id=f"j{b}", allowed=True, amount=a)
           for b, a in (("B01", 6500), ("B02", 5500), ("B03", 7000))]
-    js = [judgment("B01", 6500, visit_value=0.9, ask_security=True), judgment("B02", 5500, visit_value=0.5),
+    js = [judgment("B01", 6500, outlook=30, visit_value=0.9, ask_security=True), judgment("B02", 5500, visit_value=0.5),
           judgment("B03", 7000, visit_value=0.1)]
     esc = [Escalation(escalation_id="e", subject_id="B03", action="set_limit", judgment_id="jB03", reason="big raise")]
     return {"tick": tick("t", week), "week": week, "desk": d, "verdicts": vs, "judgments": js, "escalations": esc}
@@ -41,3 +41,25 @@ def test_nothing_is_sent_to_a_borrower_that_stopped_or_for_a_limit_that_stays(ct
     st["verdicts"][1].amount = 6000                              # B02 keeps its limit
     sent = node(st, ctx)["scheduled"]
     assert [(a.action, a.subject_id) for a in sent] == [("send_officer", "B02"), ("send_officer", "B03")]
+
+
+def asking(week, outlooks, **rows):
+    d = desk(*[(b, 6000, 5000) for b in outlooks], week=week)
+    for b, v in rows.items():
+        d.row(b).security = v
+    return {"tick": tick("t", week), "week": week, "desk": d, "verdicts": [],
+            "judgments": [judgment(b, 6000, outlook=o, ask_security=True) for b, o in outlooks.items()]}
+
+
+def test_security_stays_inside_the_harsh_steps_of_four_weeks_most_at_risk_first(ctx):
+    ctx.tools = FakeDesk(seed=1, n=5)
+    asked = lambda week, **o: [a.subject_id for a in node(asking(week, o), ctx)["scheduled"] if a.action == "ask_security"]  # noqa: E731
+    assert asked(2, B01=30, B02=60, B03=45, B04=10) == ["B02", "B03"]      # two, and never B04's low outlook
+    assert asked(5, B01=30) == []                                         # weeks 2 to 5 are one window
+    assert asked(6, B01=30) == ["B01"]
+
+
+def test_security_already_on_the_desk_page_is_not_asked_again(ctx):
+    ctx.tools = FakeDesk(seed=1, n=2)
+    sent = node(asking(3, {"B01": 50, "B02": 50}, B01="registered", B02="none"), ctx)["scheduled"]
+    assert [a.subject_id for a in sent if a.action == "ask_security"] == ["B02"]

@@ -36,6 +36,16 @@ def standing(row: Any, outlook: float, ctx: DeskContext) -> str:
     return "healthy"
 
 
+def harsh_left(ctx: DeskContext, week: int) -> int:
+    """How many harsh steps (security, or a limit well under what is drawn) this week can still take."""
+    from .memory.node import search
+
+    cfg = ctx.policy.get("moves") or {}
+    window = int(cfg.get("harsh_window_weeks", 4))
+    used = sum(1 for h in search(ctx, "harsh", limit=1000) if week - window < int(h["week"]) <= week)
+    return max(0, int(cfg.get("harsh_max", 2)) - used)
+
+
 def riskiest_first(row: Any, outlook: float) -> tuple:
     """Sort key: weeks over the limit, then money owed to suppliers, then the outlook."""
     return (-(row.weeks_over or 0), -((row.waiting or 0) / max(row.limit or 1, 1)), -outlook)

@@ -12,6 +12,7 @@ class ScheduledAction(BaseModel):
     run_at_tick: str
     idempotency_key: str
     amount: float | None = None
+    harsh: bool = False         # counts towards the harsh steps of the four-week window
     reason: str = ""
     args: dict[str, Any] = Field(default_factory=dict)
     sent: bool = False

@@ -50,3 +50,12 @@ def test_corrections_are_written_to_guard_jsonl(ctx, tmp_path):
     run(ctx, [alloc("B01", 9000, 6000, 5000)], desk(("B01", 6000, 5000)))
     line = (tmp_path / "r1" / "guard.jsonl").read_text(encoding="utf-8").splitlines()[0]
     assert '"G-MOVE"' in line and '"before": 9000' in line
+
+
+def test_no_harsh_cut_goes_out_when_the_window_is_used_up(ctx):
+    from credit_desk.memory.node import remember
+
+    for k in "ab":
+        remember(ctx, "harsh", k, {"week": 1})
+    v = run(ctx, [alloc("B01", 5100, 6000, 5200)], desk(("B01", 6000, 5200)), [judgment("B01", 5100, outlook=90)])
+    assert v["B01"].amount == 5200 and "G-HARSH" in v["B01"].rule_ids

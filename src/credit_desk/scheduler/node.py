@@ -1,7 +1,7 @@
 """Scheduler: sends the week's moves, each once.
 
 Order: limits that go down first (they free funds), then the rest; security where the judge asked
-and none is registered yet; two officer visits to the borrowers where a visit could change the
+and none is registered yet, at most the harsh steps left in the four-week window; two officer visits to the borrowers where a visit could change the
 call most (not visited in the last two weeks); outlooks in the weeks set in policy.yaml.
 A limit that stays as it is isn't sent, and nothing goes to a borrower that stopped trading: the
 run closes its file, and each call costs time the week doesn't have.
@@ -14,6 +14,7 @@ import hashlib
 from typing import Any
 
 from ..memory.node import recall, remember
+from ..risk import closed, harsh_left
 from ..schemas import ScheduledAction
 from ..state import DeskContext, DeskState
 from ..tools.mcp import Unauthorized
@@ -23,8 +24,14 @@ def idempotency_key(*parts: Any) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:24]
 
 
-def stopped(row: Any) -> bool:
-    return bool(row and any(w in (row.status or "").lower() for w in ("stop", "closed")))
+def secured(row: Any) -> bool:
+    return bool(row and "regist" in (row.security or "").lower())
+
+
+def harsh_cut(row: Any, amount: float | None, ctx: DeskContext) -> bool:
+    """A limit under what is drawn and more than 3% under the old limit."""
+    pct = float((ctx.policy.get("moves") or {}).get("harsh_step_pct", 3.0)) / 100.0
+    return bool(row and amount is not None and amount < (row.drawn or 0.0) and amount < (row.limit or 0.0) * (1 - pct))
 
 
 def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
@@ -40,7 +47,7 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         old = row.limit if row else None
         j = js.get(v.subject_id)
         amount = old if v.subject_id in held else v.amount
-        if amount is None or stopped(row) or (old is not None and round(amount) == round(old)):
+        if amount is None or closed(row) or (old is not None and round(amount) == round(old)):
             continue
         reason = (j.rationale if j else "") or "weekly review"
         if v.subject_id in held:
@@ -49,13 +56,19 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
             reason = f"{reason} (corrected by the desk's checks: {v.reason})"
         limits.append((amount - (old or 0.0), ScheduledAction(
             action_id=f"{tick}:set_limit:{v.subject_id}", subject_id=v.subject_id, action="set_limit", run_at_tick=tick,
-            idempotency_key=idempotency_key(tick, "set_limit", v.subject_id), amount=float(amount), reason=reason[:500])))
+            idempotency_key=idempotency_key(tick, "set_limit", v.subject_id), amount=float(amount), reason=reason[:500],
+            harsh=harsh_cut(row, amount, ctx))))
     acts += [a for _, a in sorted(limits, key=lambda x: x[0])]          # cuts first
-    for bid, j in js.items():
-        if j.ask_security and not stopped(desk.row(bid)) and not recall(ctx, "security", bid):
-            acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",
-                                        run_at_tick=tick, idempotency_key=idempotency_key("ask_security", bid),
-                                        reason=(j.rationale or "risk is rising")[:500]))
+    steps = harsh_left(ctx, week) - sum(1 for _, a in limits if harsh_cut(desk.row(a.subject_id), a.amount, ctx))
+    least = float((ctx.policy.get("moves") or {}).get("security_min_outlook_pct", 25))
+    ask = [bid for bid, j in js.items() if j.ask_security and j.outlook_pct >= least and not closed(desk.row(bid))
+           and not secured(desk.row(bid)) and not recall(ctx, "security", bid)]
+    ask.sort(key=lambda b: -js[b].outlook_pct * (desk.row(b).drawn or 0.0))      # where most could be lost
+    for bid in ask[:max(0, steps)]:
+        j = js[bid]
+        acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",
+                                    run_at_tick=tick, idempotency_key=idempotency_key("ask_security", bid), harsh=True,
+                                    reason=(j.rationale or "risk is rising")[:500]))
     visits = int((ctx.policy.get("officer") or {}).get("visits_per_week", 2))
     from ..memory.node import search
 
@@ -65,7 +78,7 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         last = recall(ctx, "visits", bid)
         if last and week - int(last.get("week") or -99) < 2:
             continue
-        if stopped(desk.row(bid)):
+        if closed(desk.row(bid)):
             continue
         cands.append((j.visit_value + (0.2 if j.source == "fallback" else 0), bid))
     for _, bid in sorted(cands, reverse=True)[:max(0, visits)]:
@@ -103,6 +116,8 @@ def send(act: ScheduledAction, ctx: DeskContext) -> ScheduledAction:
         ctx.store.delete((ctx.settings.get("memory", {}).get("namespace", "credit_desk"), "scheduled"), act.idempotency_key)
         return act
     remember(ctx, "scheduled", act.idempotency_key, {"state": "sent", **act.model_dump(exclude={"result"})})
+    if act.harsh:
+        remember(ctx, "harsh", act.idempotency_key, {"week": int(act.run_at_tick[1:])})
     if act.action == "ask_security":
         remember(ctx, "security", act.subject_id, {"week": act.run_at_tick})
     if act.action == "send_officer":
