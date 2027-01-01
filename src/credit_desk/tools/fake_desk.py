@@ -28,7 +28,7 @@ SCHEMAS: dict[str, dict] = {
                   "required": ["borrower", "limit", "reason"]},
     "ask_security": {"properties": {"borrower": _B, "reason": _REASON}, "required": ["borrower", "reason"]},
     "send_officer": {"properties": {"borrower": _B}, "required": ["borrower"]},
-    "file_outlook": {"properties": {"chances": {"type": "object"}}, "required": ["chances"]},
+    "file_outlook": {"properties": {"chances": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 100}}}, "required": ["chances"]},
 }
 _TYPES = {"string": str, "integer": int, "object": dict}
 

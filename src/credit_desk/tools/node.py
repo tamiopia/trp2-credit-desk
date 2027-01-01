@@ -98,6 +98,9 @@ def shape_value(prop: dict, value: Any) -> Any:
         val_key = next((k for k in item if k != id_key), "chance")
         as_int = (item.get(val_key) or {}).get("type") == "integer"
         return [{id_key: b, val_key: int(round(p)) if as_int else p} for b, p in value.items()]
+    each = prop.get("additionalProperties")
+    if isinstance(each, dict):              # {borrower: pct}, each value in the shape the tool asks for
+        return {b: shape_value(each, p) for b, p in value.items()}
     return value
 
 

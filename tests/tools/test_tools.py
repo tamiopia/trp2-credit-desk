@@ -126,3 +126,12 @@ def test_a_page_that_was_read_is_not_read_again_and_a_failed_one_is():
     have = {"handbook": {"text": "rules", "error": None}, "closed-files": {"error": "timed out"}}
     read_week(desk, None, 1, have)
     assert [k["page"] for n, k in desk.calls if n == "read_page"] == ["closed-files", "market"]
+
+
+def test_outlooks_keyed_by_borrower_go_out_as_whole_percents():
+    args = map_args(SCHEMAS["file_outlook"], {"chances": {"B01": 12.4, "B02": 40.0, "B03": 100.0}})
+    assert args == {"chances": {"B01": 12, "B02": 40, "B03": 100}}
+    assert all(type(v) is int for v in args["chances"].values())
+    desk = FakeDesk(seed=1)
+    desk.call("file_outlook", chances={"B01": 12.4})
+    assert desk.outlooks == {0: {"B01": 12}}
