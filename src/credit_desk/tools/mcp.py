@@ -1,13 +1,22 @@
 """A small MCP client (JSON-RPC over streamable HTTP). Same shape as the Week 3 client that ran
 every graded Week 3 run. A 401 means the run is over: it raises Unauthorized and is never retried.
+
+keep_alive=True (the relay) keeps a few connections open between calls: a new TLS connection can
+cost a second or more, and a health check allows five in all. The run's own tools don't use it, so
+a write there is never sent twice.
 """
 from __future__ import annotations
 
+import http.client
 import itertools
 import json
+import select
+import threading
 import urllib.error
 import urllib.request
+from collections import deque
 from typing import Any
+from urllib.parse import urlsplit
 
 
 class McpError(Exception):
@@ -18,14 +27,115 @@ class Unauthorized(McpError):
     """401: the token is over (run ended, expired or revoked). Never retry."""
 
 
+class KeepAlive:
+    """Open HTTP connections, reused. Each call takes the one idle longest, so the steady polling keeps
+    every one of them in use and a reply finds a live one. A connection serves one call at a time."""
+
+    MAX_IDLE = 3
+
+    def __init__(self, url: str):
+        u = urlsplit(url)
+        self.secure, self.host, self.port = u.scheme == "https", u.hostname, u.port
+        self.path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+        self.idle: deque[http.client.HTTPConnection] = deque()
+        self.lock = threading.Lock()
+
+    def _open(self, timeout: float) -> http.client.HTTPConnection:
+        cls = http.client.HTTPSConnection if self.secure else http.client.HTTPConnection
+        conn = cls(self.host, self.port, timeout=timeout)
+        conn.connect()
+        return conn
+
+    def _take(self) -> http.client.HTTPConnection | None:
+        while True:
+            with self.lock:
+                if not self.idle:
+                    return None
+                conn = self.idle.popleft()
+            # an idle connection with something to read was closed by the server
+            if conn.sock is not None and not select.select([conn.sock], [], [], 0)[0]:
+                return conn
+            conn.close()
+
+    def _give(self, conn: http.client.HTTPConnection) -> None:
+        if conn.sock is not None:           # None: the server asked to close it
+            with self.lock:
+                if len(self.idle) < self.MAX_IDLE:
+                    self.idle.append(conn)
+                    return
+        conn.close()
+
+    def warm(self, n: int, timeout: float) -> None:
+        for _ in range(n):
+            self._give(self._open(timeout))
+
+    def post(self, data: bytes, headers: dict, timeout: float) -> tuple[int, Any, str]:
+        conn = self._take()
+        reused = conn is not None
+        while True:
+            if conn is None:
+                conn = self._open(timeout)
+            try:
+                conn.sock.settimeout(timeout)
+                conn.request("POST", self.path, body=data, headers=headers)
+                r = conn.getresponse()
+                out = r.status, r.headers, r.read().decode("utf-8", "replace")
+            except (http.client.RemoteDisconnected, ConnectionError):
+                conn.close()
+                if not reused:
+                    raise
+                conn, reused = None, False  # closed while idle: once more on a new connection
+                continue
+            except BaseException:
+                conn.close()
+                raise
+            self._give(conn)
+            return out
+
+
 class McpClient:
     def __init__(self, url: str, token: str | None = None, timeout: float = 30.0,
-                 client_name: str = "trp2-credit-desk", headers: dict | None = None):
+                 client_name: str = "trp2-credit-desk", headers: dict | None = None, keep_alive: bool = False):
         self.url, self.token, self.timeout, self.name = url, token, timeout, client_name
         self.extra_headers = dict(headers or {})
         self.sid: str | None = None
         self.ids = itertools.count(1)
         self._init_done = False
+        # behind a system proxy urllib does the work, as before
+        self.conns = KeepAlive(url) if keep_alive and urlsplit(url).scheme not in urllib.request.getproxies() else None
+
+    def warm(self, n: int = 2) -> None:
+        """Open connections before the first message, so no answer waits for a TLS handshake."""
+        if self.conns is not None:
+            try:
+                self.conns.warm(n, self.timeout)
+            except OSError as e:
+                raise McpError(f"cannot reach the MCP server: {e}") from e
+
+    def _send(self, data: bytes, headers: dict, timeout: float) -> tuple[str, str]:
+        """Returns body and content type."""
+        if self.conns is not None:
+            try:
+                status, h, body = self.conns.post(data, headers, timeout)
+            except (OSError, http.client.HTTPException) as e:
+                raise McpError(f"cannot reach the MCP server: {e or type(e).__name__}") from e
+            if status == 401:
+                raise Unauthorized("HTTP 401: the token is over or wrong")
+            if status >= 300:
+                raise McpError(f"HTTP {status}: {body[:200]}")
+        else:
+            req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    h, body = r.headers, r.read().decode()
+            except urllib.error.HTTPError as e:
+                if e.code == 401:
+                    raise Unauthorized("HTTP 401: the run's token is over; start a new run") from e
+                raise McpError(f"HTTP {e.code}: {e.read().decode()[:200]}") from e
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                raise McpError(f"cannot reach the MCP server: {e}") from e
+        self.sid = h.get("mcp-session-id") or self.sid
+        return body, h.get("content-type", "")
 
     def _post(self, payload: dict, timeout: float | None = None) -> dict | None:
         data = json.dumps(payload).encode()
@@ -35,20 +145,7 @@ class McpClient:
             headers["authorization"] = f"Bearer {self.token}"
         if self.sid:
             headers["mcp-session-id"] = self.sid
-        req = urllib.request.Request(self.url, data=data, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
-                sid = r.headers.get("mcp-session-id")
-                if sid:
-                    self.sid = sid
-                body = r.read().decode()
-                ctype = r.headers.get("content-type", "")
-        except urllib.error.HTTPError as e:
-            if e.code == 401:
-                raise Unauthorized("HTTP 401: the run's token is over; start a new run") from e
-            raise McpError(f"HTTP {e.code}: {e.read().decode()[:200]}") from e
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            raise McpError(f"cannot reach the MCP server: {e}") from e
+        body, ctype = self._send(data, headers, timeout or self.timeout)
         if not body.strip():
             return None
         if "text/event-stream" in ctype:

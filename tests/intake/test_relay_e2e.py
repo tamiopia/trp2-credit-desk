@@ -100,7 +100,7 @@ def test_relay_round_trip(tmp_path):
     fd = FrontDoor(tmp_path / "fd", desk_factory=lambda rid, url, tok: DeskRunner(
         rid, DeskTools(url, tok), llm=None, data_dir=tmp_path / "data", runs_dir=tmp_path / "runs"))
     stop = threading.Event()
-    threading.Thread(target=poll_loop, args=(fd, McpClient(rurl, "tok"), stop), daemon=True).start()
+    threading.Thread(target=poll_loop, args=(fd, McpClient(rurl, "tok", keep_alive=True), stop), daemon=True).start()
     t0 = time.time()
     while len(replies) < 4 and time.time() - t0 < 30:
         time.sleep(0.1)

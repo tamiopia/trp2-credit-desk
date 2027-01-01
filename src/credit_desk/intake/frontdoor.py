@@ -93,6 +93,7 @@ class FrontDoor:
         self.answers = Answers(self.data / "frontdoor.sqlite")
         self.desk_factory = desk_factory      # (run_id, url, token) -> runner with .work(tick) and .open()
         self.runner = None
+        self._describe: dict | None = None
         self.session: dict = self.answers.get("session:current") or {}
         self.q: "queue.Queue[TickInput]" = queue.Queue()
         self.done: dict[str, dict] = {}
@@ -120,16 +121,19 @@ class FrontDoor:
 
     # ----------------------------------------------------------------- contract
     def describe(self, args: dict | None = None) -> dict:
-        # the same fields as the Week 3 agent's describe, which passed Check contract
+        # the same fields as the Week 3 agent's describe, which passed Check contract; built once
+        if self._describe is not None:
+            return dict(self._describe)
         from ..graph import ORDER
         from ..settings import load_settings
 
         models = sorted({m for k, m in (load_settings().get("models") or {}).items() if isinstance(m, str)})
-        return {"contract": "operator", "contract_version": "1", "name": "trp2-credit-desk", "version": __version__,
+        self._describe = {"contract": "operator", "contract_version": "1", "name": "trp2-credit-desk", "version": __version__,
                 "repo_url": os.environ.get("CREDIT_DESK_REPO_URL", "https://github.com/tamiopia/trp2-credit-desk"),
                 "agents": [name for name, _ in ORDER], "products": ["credit-desk"], "models": models,
                 "registry_versions": f"policy:{__version__}",
                 "tools": ["describe", "start_session", "deliver", "status", "stop"]}
+        return dict(self._describe)
 
     def start_session(self, args: dict) -> dict:
         rid = str(args.get("run_id") or args.get("session_id") or uuid.uuid4())
