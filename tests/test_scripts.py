@@ -15,6 +15,20 @@ def test_run_summary_and_control_room_read_a_run(tmp_path):
     s = subprocess.run([sys.executable, str(ROOT / "scripts/run_summary.py"), str(run)], capture_output=True, text=True, check=True)
     assert "## Week 13" in s.stdout and "Brier score" in s.stdout
     subprocess.run([sys.executable, str(ROOT / "scripts/control_room.py"), str(run)], capture_output=True, text=True, check=True)
-    html = (run / "control-room.html").read_text()
+    html = (run / "control-room.html").read_text(encoding="utf-8")
     assert "Control room" in html and '"week": 13' in html
     assert sorted(p.name for p in run.rglob("*")) == sorted(before + ["control-room.html"])
+
+
+def test_check_tools_survives_odd_characters_through_a_windows_pipe(tmp_path):
+    """A tool description or name outside cp1252 must neither fail to load nor fail to print."""
+    import json
+    import os
+
+    f = tmp_path / "tools-list.json"
+    f.write_text(json.dumps({"credit_\u2192_\u201dx\u201d": {}}, ensure_ascii=False), encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    r = subprocess.run([sys.executable, "-m", "credit_desk.main", "check-tools", str(f)], capture_output=True, env=env)
+    out = r.stdout.decode("utf-8")
+    assert "Traceback" not in r.stderr.decode("utf-8", "replace")
+    assert "\u2192" in out and "MISSING" in out

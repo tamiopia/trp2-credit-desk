@@ -19,9 +19,9 @@ def test_a_quarter_without_a_model_stays_inside_funds_and_the_cap(tmp_path: Path
     score = play_local(7, use_model=False, runs_dir=tmp_path, quiet=True)
     run = tmp_path / "local-seed7-nomodel"
     for w in range(1, 14):
-        alloc = json.loads((run / f"week-{w:02d}" / "allocator.json").read_text())
+        alloc = json.loads((run / f"week-{w:02d}" / "allocator.json").read_text(encoding="utf-8"))
         assert alloc["in_use_after"] <= alloc["funds"]
-        guard = json.loads((run / f"week-{w:02d}" / "guard.json").read_text())
+        guard = json.loads((run / f"week-{w:02d}" / "guard.json").read_text(encoding="utf-8"))
         for v in guard["verdicts"]:
             assert v["amount"] <= guard["cap"] + 1 or v["amount"] <= max(v["proposed"] or 0, 0)
     assert score["in_use"] <= score["funds"]

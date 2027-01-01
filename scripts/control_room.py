@@ -13,7 +13,7 @@ from pathlib import Path
 
 def load(p: Path, default=None):
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return default
 
@@ -55,7 +55,7 @@ def collect(run: Path) -> dict:
     cost = {"calls": 0, "usd": 0.0}
     cp = run / "cost.jsonl"
     if cp.exists():
-        for line in cp.read_text().splitlines():
+        for line in cp.read_text(encoding="utf-8").splitlines():
             c = json.loads(line)
             cost["calls"] += 1
             cost["usd"] += c.get("cost_usd", 0.0)
@@ -127,7 +127,7 @@ def main() -> int:
     run = Path(sys.argv[1])
     data = collect(run)
     out = run / "control-room.html"
-    out.write_text(PAGE.replace("__RUN__", data["run"]).replace("__DATA__", json.dumps(data).replace("</", "<\\/")))
+    out.write_text(PAGE.replace("__RUN__", data["run"]).replace("__DATA__", json.dumps(data).replace("</", "<\\/")), encoding="utf-8")
     print(out)
     return 0
 

@@ -39,7 +39,15 @@ def play_local(seed: int, use_model: bool, runs_dir: Path | None = None, key_sty
     return score
 
 
+def utf8_output() -> None:
+    """Windows pipes (Tee-Object, >) default to cp1252, where one odd character in a message raises."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    utf8_output()
     ap = argparse.ArgumentParser(prog="credit-desk")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("run")

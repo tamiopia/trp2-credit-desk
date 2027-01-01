@@ -113,5 +113,5 @@ def test_relay_round_trip(tmp_path):
     sets = [a for n, a in world_calls if n == "credit_set_limit"]
     assert len(sets) == 10 and all(set(a) == {"borrower_id", "new_limit", "reason"} for a in sets)
     assert sum(1 for n, _ in world_calls if n == "credit_open_desk") == 1
-    steps = (tmp_path / "runs" / "e2e" / "steps.jsonl").read_text()
+    steps = (tmp_path / "runs" / "e2e" / "steps.jsonl").read_text(encoding="utf-8")
     assert "tok" not in steps.replace("tokens", "")          # the run token never reaches the run files

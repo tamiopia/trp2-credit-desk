@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 def load(p: Path):
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
 def main() -> int:
@@ -26,6 +26,7 @@ def main() -> int:
     ap.add_argument("run")
     ap.add_argument("--md", action="store_true")
     a = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")     # Windows pipes default to cp1252
     run = Path(a.run)
     lines = [f"# Run {run.name}", ""]
     outlooks: dict[str, dict[int, float]] = defaultdict(dict)
@@ -69,7 +70,7 @@ def main() -> int:
     cost = defaultdict(lambda: [0, 0, 0, 0.0])
     cp = run / "cost.jsonl"
     if cp.exists():
-        for line in cp.read_text().splitlines():
+        for line in cp.read_text(encoding="utf-8").splitlines():
             c = json.loads(line)
             k = cost[c["part"]]
             k[0] += 1

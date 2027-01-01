@@ -80,7 +80,7 @@ def load_tools_list(path: str) -> dict[str, dict]:
     p = Path(path)
     if p.is_dir():
         p = p / "tools-list.json"
-    return json.loads(p.read_text())
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 __all__ = ["check_tools", "preflight", "load_tools_list", "SYNONYMS"]

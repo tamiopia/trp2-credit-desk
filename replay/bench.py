@@ -54,12 +54,12 @@ def main(argv: list[str] | None = None) -> int:
         guard = ROOT / "runs" / "bench" / f"local-seed{s}{'-nomodel' if a.no_model else ''}" / "guard.jsonl"
         rows.append({"seed": s, "desk": desk["book_value"], "baseline": base["book_value"],
                      "brier": desk["brier"], "stopped": desk["stopped"], "lost_customers": desk["left"],
-                     "guard_corrections": sum(1 for _ in guard.open()) if guard.exists() else 0,
+                     "guard_corrections": sum(1 for _ in guard.open(encoding="utf-8")) if guard.exists() else 0,
                      "in_use_end": desk["in_use"], "funds": desk["funds"]})
         print(json.dumps(rows[-1]), flush=True)
     out = ROOT / "runs" / f"bench-{a.label}.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(rows, indent=1))
+    out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     mean = lambda k: round(sum(r[k] for r in rows) / len(rows), 1)  # noqa: E731
     print(json.dumps({"mean_desk": mean("desk"), "mean_baseline": mean("baseline"), "file": str(out)}))
     return 0
