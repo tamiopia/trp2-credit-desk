@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -43,13 +44,20 @@ class DeskRunner:
         self.ctx = make_context(self.settings, store=store, llm=llm, tools=tools, runlog=self.runlog)
         self.app = build_graph(self.ctx)
         self.ledger: list = []
+        self.opening = threading.Lock()
 
     def open(self) -> None:
-        """tools/list, then credit_open_desk once per run (kept in memory, so a restart doesn't reopen)."""
-        try:
-            self.tools.discover()
-        except Exception as e:
-            self.runlog.step("discover_failed", error=str(e))
+        """tools/list, then credit_open_desk once per run (kept in memory, so a restart doesn't reopen).
+        The first tick can arrive while the session is still opening: it waits here, and opens nothing twice."""
+        with self.opening:
+            self._open()
+
+    def _open(self) -> None:
+        if not getattr(self.tools, "schemas", None):
+            try:
+                self.tools.discover()
+            except Exception as e:
+                self.runlog.step("discover_failed", error=str(e))
         if recall(self.ctx, "control", "desk_opened"):
             return
         try:
@@ -59,8 +67,7 @@ class DeskRunner:
             self.runlog.step("open_desk_failed", error=str(e))
 
     def work(self, tick) -> dict:
-        if not recall(self.ctx, "control", "desk_opened"):
-            self.open()
+        self.open()               # nothing to do once the tools are listed and the desk is open
         out = run_tick(self.app, tick, self.ledger)
         self.ledger = out.get("ledger", [])[-50:]
         sent = [a for a in out.get("scheduled", []) if a.sent]

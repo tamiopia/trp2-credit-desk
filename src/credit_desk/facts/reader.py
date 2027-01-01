@@ -1,10 +1,12 @@
 """Reader: each week, read what the bank knows. Raw answers are kept whole in the run folder.
 
 Pages (handbook, closed files, market) are read once per run and the market page every week.
-Files and statements are read for every borrower every week.
+Files and statements are read for every borrower every week, a few at once: a week lasts two minutes
+and one record can take several seconds.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..schemas import BorrowerRow, DeskSnapshot
@@ -33,7 +35,7 @@ def parse_desk(raw: Any) -> DeskSnapshot:
 
 
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
-              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 12) -> dict[str, Any]:
+              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 12, parallel: int = 1) -> dict[str, Any]:
     import time
 
     for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
@@ -46,27 +48,33 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
         time.sleep(wait_s)
     week = desk.week if desk.week is not None else (week_hint or 0)
     pages = dict(have_pages or {})
-    for p in PAGES:
-        if p not in pages or p == "market":
-            try:
-                pages[p] = tools.call("read_page", page=p)
-            except Exception as e:  # a page that won't read is noted, the week goes on
-                pages.setdefault(p, {"error": str(e)})
+    span = {"from_week": week - weeks_back, "to_week": week - 1}    # a week's line is whole only after it closes
+
+    def read(job: tuple[str, dict]) -> Any:
+        try:
+            return tools.call(job[0], **job[1])
+        except Exception as e:      # a record that won't read is noted, the week goes on
+            return {"error": str(e)}
+
+    def failed(page: Any) -> bool:  # the run's good answers carry "error": null
+        return page is None or (isinstance(page, dict) and bool(page.get("error")))
+
+    want = [p for p in PAGES if p == "market" or failed(pages.get(p))]
+    bids = [b.borrower_id for b in desk.borrowers]
+    jobs = [("read_page", {"page": p}) for p in want]
+    for bid in bids:
+        jobs += [("read_file", {"borrower": bid}), ("read_statement", {"borrower": bid, **span})]
+    with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
+        got = list(pool.map(read, jobs))
+    for p, page in zip(want, got):
+        if not failed(page) or p not in pages:
+            pages[p] = page
+    rest = got[len(want):]
+    records = {bid: {"file": rest[2 * i], "statement": rest[2 * i + 1]} for i, bid in enumerate(bids)}
     if desk.capital is None:
         cap = shape.first_number_near(shape.to_text(pages.get("handbook")), "capital")
         if cap:
             desk.capital = cap
-    # the last closed week is the one before this: a week's line is whole only after it closes
-    span = {"from_week": week - weeks_back, "to_week": week - 1}
-    records: dict[str, dict[str, Any]] = {}
-    for b in desk.borrowers:
-        rec: dict[str, Any] = {}
-        for kind in ("read_file", "read_statement"):
-            try:
-                rec[kind.replace("read_", "")] = tools.call(kind, borrower=b.borrower_id, **(span if kind == "read_statement" else {}))
-            except Exception as e:
-                rec[kind.replace("read_", "")] = {"error": str(e)}
-        records[b.borrower_id] = rec
     if runlog:
         runlog.write_week(week, "raw/desk.json", desk_raw)
         runlog.write_week(week, "raw/pages.json", pages)

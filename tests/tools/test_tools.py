@@ -1,10 +1,15 @@
+import http.client
+import threading
+import time
+
 import pytest
 
 from credit_desk.facts.node import node as facts_node
+from credit_desk.facts.reader import read_week
 from credit_desk.preflight import SAMPLE
 from credit_desk.tools import DeskTools, FakeDesk, map_args
 from credit_desk.tools.fake_desk import SCHEMAS, misfits
-from credit_desk.tools.mcp import McpError, Unauthorized
+from credit_desk.tools.mcp import KeepAlive, McpError, Unauthorized
 
 
 def test_args_follow_the_tools_own_schema():
@@ -54,10 +59,70 @@ def test_a_refused_call_is_not_sent_again_and_a_lost_one_is(monkeypatch, code, t
     monkeypatch.setattr("credit_desk.tools.node.time.sleep", lambda s: None)
     tools, sent = DeskTools("http://127.0.0.1:1/mcp", "t"), []
 
-    def refuse(name, args):
+    def refuse(name, args, **kw):
         sent.append(name)
         raise McpError("no", code=code)
     tools.client.call = refuse
     with pytest.raises(error):
         tools.call("read_desk")
     assert len(sent) == tries and tools.stopped is (code == "run_ended")
+
+
+def test_records_are_read_a_few_at_once_and_stay_with_their_borrower():
+    desk, lock, now, most = FakeDesk(seed=2), threading.Lock(), [0], [0]
+    desk.advance()
+    plain = desk.call
+
+    def slow(logical, **kw):
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.01)
+        try:
+            return plain(logical, **kw)
+        finally:
+            with lock:
+                now[0] -= 1
+    desk.call = slow
+    got = read_week(desk, None, 1, None, parallel=5)
+    assert most[0] == 5
+    assert all(r["file"]["borrower"] == b and r["statement"]["borrower"] == b for b, r in got["records"].items())
+    assert set(got["pages"]) == {"handbook", "closed-files", "market"}
+
+
+class Dropped:
+    """A kept-open connection the server closes just as the call goes out."""
+    sock = type("S", (), {"settimeout": lambda self, t: None})()
+
+    def request(self, *a, **k):
+        raise http.client.RemoteDisconnected("gone")
+
+    def close(self):
+        pass
+
+
+def test_a_write_is_not_sent_again_when_its_connection_drops(monkeypatch):
+    conns = KeepAlive("http://127.0.0.1:1/mcp")
+    opened = []
+    monkeypatch.setattr(conns, "_take", Dropped)
+    monkeypatch.setattr(conns, "_open", lambda t: opened.append(1) or Dropped())
+    for resend, new in ((False, 0), (True, 1)):
+        opened.clear()
+        with pytest.raises(http.client.RemoteDisconnected):
+            conns.post(b"{}", {}, 1.0, resend)
+        assert len(opened) == new
+
+
+def test_only_reads_may_be_resent():
+    tools, flags = DeskTools("http://127.0.0.1:1/mcp", "t"), {}
+    tools.client.call = lambda name, args, resend: flags.update({name: resend}) or {}
+    for logical, sample in SAMPLE.items():
+        tools.call(logical, **sample)
+    assert {n for n, again in flags.items() if again} == {"credit_read_desk", "credit_read_file", "credit_read_statement", "credit_read_page"}
+
+
+def test_a_page_that_was_read_is_not_read_again_and_a_failed_one_is():
+    desk = FakeDesk(seed=2)
+    have = {"handbook": {"text": "rules", "error": None}, "closed-files": {"error": "timed out"}}
+    read_week(desk, None, 1, have)
+    assert [k["page"] for n, k in desk.calls if n == "read_page"] == ["closed-files", "market"]

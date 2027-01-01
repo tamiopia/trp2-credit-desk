@@ -58,6 +58,7 @@ def serve(handler_fn):
 
 def test_relay_round_trip(tmp_path):
     desk = FakeDesk(seed=6)
+    desk.borrowers["B01"]["limit"] += 2000                 # over the funds, so one limit has to come down
     desk.advance()
     world_calls = []
 
@@ -112,7 +113,7 @@ def test_relay_round_trip(tmp_path):
     assert replies["m2"]["accepted"] is True
     assert replies["m3"]["status"] == "handled" and replies["m4"] == replies["m3"]
     sets = [a for n, a in world_calls if n == "credit_set_limit"]
-    assert len(sets) == 10 and all(set(a) == {"borrower_id", "new_limit", "reason"} for a in sets)
+    assert len(sets) == 1 and all(set(a) == {"borrower_id", "new_limit", "reason"} for a in sets)
     assert sum(1 for n, _ in world_calls if n == "credit_open_desk") == 1
     steps = (tmp_path / "runs" / "e2e" / "steps.jsonl").read_text(encoding="utf-8")
     assert "tok" not in steps.replace("tokens", "")          # the run token never reaches the run files

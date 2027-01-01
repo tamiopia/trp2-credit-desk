@@ -3,6 +3,8 @@
 Order: limits that go down first (they free funds), then the rest; security where the judge asked
 and none is registered yet; two officer visits to the borrowers where a visit could change the
 call most (not visited in the last two weeks); outlooks in the weeks set in policy.yaml.
+A limit that stays as it is isn't sent, and nothing goes to a borrower that stopped trading: the
+run closes its file, and each call costs time the week doesn't have.
 Every write has an idempotency key kept in memory (SQLite), so a repeat tick, a retry or a restart
 never sends a move twice. Escalated moves are held at the old limit.
 """
@@ -21,6 +23,10 @@ def idempotency_key(*parts: Any) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:24]
 
 
+def stopped(row: Any) -> bool:
+    return bool(row and any(w in (row.status or "").lower() for w in ("stop", "closed")))
+
+
 def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
     week = state.get("week", 0)
     tick = f"w{week}"
@@ -34,7 +40,7 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         old = row.limit if row else None
         j = js.get(v.subject_id)
         amount = old if v.subject_id in held else v.amount
-        if amount is None:
+        if amount is None or stopped(row) or (old is not None and round(amount) == round(old)):
             continue
         reason = (j.rationale if j else "") or "weekly review"
         if v.subject_id in held:
@@ -46,7 +52,7 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
             idempotency_key=idempotency_key(tick, "set_limit", v.subject_id), amount=float(amount), reason=reason[:500])))
     acts += [a for _, a in sorted(limits, key=lambda x: x[0])]          # cuts first
     for bid, j in js.items():
-        if j.ask_security and not recall(ctx, "security", bid):
+        if j.ask_security and not stopped(desk.row(bid)) and not recall(ctx, "security", bid):
             acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",
                                         run_at_tick=tick, idempotency_key=idempotency_key("ask_security", bid),
                                         reason=(j.rationale or "risk is rising")[:500]))
@@ -59,8 +65,7 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         last = recall(ctx, "visits", bid)
         if last and week - int(last.get("week") or -99) < 2:
             continue
-        row = desk.row(bid)
-        if row and any(w in (row.status or "").lower() for w in ("stop", "closed")):
+        if stopped(desk.row(bid)):
             continue
         cands.append((j.visit_value + (0.2 if j.source == "fallback" else 0), bid))
     for _, bid in sorted(cands, reverse=True)[:max(0, visits)]:

@@ -86,7 +86,7 @@ def shape_value(prop: dict, value: Any) -> Any:
 
 class DeskTools:
     def __init__(self, url: str, token: str | None, runlog: Any = None, timeout: float = 30.0):
-        self.client = McpClient(url, token, timeout=timeout)
+        self.client = McpClient(url, token, timeout=timeout, keep_alive=True, max_idle=8)
         self.runlog = runlog
         self.schemas: dict[str, dict] = {}
         self.stopped = False
@@ -120,7 +120,7 @@ class DeskTools:
         for i in range(tries):
             t0 = time.time()
             try:
-                out = self.client.call(name, args)
+                out = self.client.call(name, args, resend=logical not in WRITES)
                 self._log("tool", tool=name, args=args, ok=True, ms=int((time.time() - t0) * 1000), result=out)
                 return out
             except Unauthorized as e:

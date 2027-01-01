@@ -20,6 +20,9 @@ tracing:
   secret_key_env: LANGFUSE_SECRET_KEY
   host_env: LANGFUSE_HOST
 
+tools:
+  parallel: 5                   # the run's records read at once
+
 tick:
   length: 1                     # one virtual day is one week on the desk
 

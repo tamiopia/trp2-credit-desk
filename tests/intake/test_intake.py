@@ -5,6 +5,7 @@ from credit_desk.intake.frontdoor import FrontDoor, find_url_token, tick_from
 from credit_desk.runner import DeskRunner
 from credit_desk.schemas import TickInput
 from credit_desk.tools import FakeDesk
+from credit_desk.tools.node import WRITES
 
 
 def test_tick_and_session_fields_are_found_not_assumed():
@@ -22,12 +23,12 @@ def test_a_tick_arriving_twice_is_worked_once_also_after_a_restart(tmp_path: Pat
     r1 = DeskRunner("run-x", desk, **kw)
     r1.open()
     r1.work(TickInput(tick_id="w1", week=1))
-    n = len([c for c in desk.calls if c[0] == "set_limit"])
-    assert n == 10
+    n = len([c for c in desk.calls if c[0] in WRITES])
+    assert n >= 2                                                # the two visits at least
     r1.work(TickInput(tick_id="w1", week=1))                     # the same tick again
     r2 = DeskRunner("run-x", desk, **kw)                         # a restart: new process, same data folder
     out = r2.work(TickInput(tick_id="w1-resent", week=1))        # the same week under a new id
-    assert len([c for c in desk.calls if c[0] == "set_limit"]) == n
+    assert len([c for c in desk.calls if c[0] in WRITES]) == n
     assert out["summary"].startswith("repeat tick")
     assert len([c for c in desk.calls if c[0] == "open_desk"]) == 1
 
@@ -43,7 +44,7 @@ def test_frontdoor_answers_a_repeat_deliver_with_its_first_answer(tmp_path: Path
     a1 = fd.call("deliver", {"event_id": "e1", "kind": "week.opened", "payload": {"week": 1}})
     a2 = fd.call("deliver", {"event_id": "e1", "kind": "week.opened", "payload": {"week": 1}})
     assert a1 == a2 and a1["status"] == "handled"
-    assert len([c for c in desk.calls if c[0] == "set_limit"]) == 10
+    assert len([c for c in desk.calls if c[0] == "send_officer"]) == 2
     assert fd.call("status", {})["state"] in ("idle", "working")
     assert fd.call("stop", {"stop_id": "s"})["stopped"]
 

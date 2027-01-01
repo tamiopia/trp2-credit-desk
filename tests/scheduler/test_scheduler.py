@@ -20,7 +20,7 @@ def test_moves_are_sent_once_cuts_first_held_at_old(ctx):
     sent = node(setup(), ctx)["scheduled"]
     limits = [(a.subject_id, a.amount) for a in sent if a.action == "set_limit"]
     assert limits[0] == ("B02", 5500)                            # the cut goes first
-    assert ("B03", 6000) in limits                               # escalated: held at the current limit
+    assert "B03" not in dict(limits)                             # escalated: held at the current limit, so nothing to send
     kinds = [a.action for a in sent]
     assert kinds.count("send_officer") == 2 and "file_outlook" in kinds and "ask_security" in kinds
     n = len(fd.calls)
@@ -32,3 +32,12 @@ def test_no_outlook_outside_the_filing_weeks(ctx):
     ctx.tools = FakeDesk(seed=1, n=3)
     sent = node(setup(week=3), ctx)["scheduled"]
     assert "file_outlook" not in [a.action for a in sent]
+
+
+def test_nothing_is_sent_to_a_borrower_that_stopped_or_for_a_limit_that_stays(ctx):
+    ctx.tools = FakeDesk(seed=1, n=3)
+    st = setup(week=3)
+    st["desk"].row("B01").status = "stopped trading"
+    st["verdicts"][1].amount = 6000                              # B02 keeps its limit
+    sent = node(st, ctx)["scheduled"]
+    assert [(a.action, a.subject_id) for a in sent] == [("send_officer", "B02"), ("send_officer", "B03")]
