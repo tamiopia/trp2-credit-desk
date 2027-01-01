@@ -9,6 +9,48 @@ from __future__ import annotations
 import random
 from typing import Any
 
+from .mcp import McpError
+from .node import map_args
+
+# The argument shapes of the first practice run (its tools-list.json). A call that doesn't fit is
+# rejected, as the run rejects it, so a mismatch fails here and not in a run.
+_B = {"type": "string"}
+_W = {"type": "integer", "minimum": -59, "maximum": 13}
+_REASON = {"type": "string", "minLength": 1}
+SCHEMAS: dict[str, dict] = {
+    "open_desk": {"properties": {}, "required": []},
+    "read_desk": {"properties": {}, "required": []},
+    "read_file": {"properties": {"borrower": _B}, "required": ["borrower"]},
+    "read_statement": {"properties": {"borrower": _B, "from_week": _W, "to_week": _W},
+                       "required": ["borrower", "from_week", "to_week"]},
+    "read_page": {"properties": {"page": {"type": "string"}}, "required": ["page"]},
+    "set_limit": {"properties": {"borrower": _B, "limit": {"type": "integer", "minimum": 0}, "reason": _REASON},
+                  "required": ["borrower", "limit", "reason"]},
+    "ask_security": {"properties": {"borrower": _B, "reason": _REASON}, "required": ["borrower", "reason"]},
+    "send_officer": {"properties": {"borrower": _B}, "required": ["borrower"]},
+    "file_outlook": {"properties": {"chances": {"type": "object"}}, "required": ["chances"]},
+}
+_TYPES = {"string": str, "integer": int, "object": dict}
+
+
+def misfits(schema: dict, args: dict) -> list[str]:
+    """What the run's argument check would refuse."""
+    props = schema["properties"]
+    out = [f"{k} is missing" for k in schema["required"] if k not in args]
+    for k, v in args.items():
+        p = props.get(k)
+        if p is None:
+            out.append(f"{k} is not a field")
+        elif not isinstance(v, _TYPES[p["type"]]) or isinstance(v, bool):
+            out.append(f"{k} is not {p['type']}")
+        elif (p["type"] == "integer" and not p.get("minimum", v) <= v <= p.get("maximum", v)) or \
+                (p["type"] == "string" and len(v) < p.get("minLength", 0)):
+            out.append(f"{k} is out of range")
+        elif "additionalProperties" in p and any(type(x) is not int or not 0 <= x <= 100 for x in v.values()):
+            out.append(f"{k} holds a value that is not a whole percent")
+    return out
+
+
 OUTSIDE_PAYERS = ["City Roads Authority", "Regional Water Office", "Export Buyer GmbH", "Market Traders Union",
                   "Ministry Works Dept", "Hotel Group", "Retail Chain Co"]
 
@@ -77,8 +119,11 @@ class FakeDesk:
 
     def call(self, logical: str, **kw: Any) -> Any:
         self.calls.append((logical, kw))
-        fn = getattr(self, f"_t_{logical}")
-        return fn(**kw)
+        args = map_args(SCHEMAS[logical], kw)
+        bad = misfits(SCHEMAS[logical], args)
+        if bad:
+            raise McpError(f"{logical}: check arguments: {'; '.join(bad)}", code="invalid_args")
+        return getattr(self, f"_t_{logical}")(**args)
 
     def _k(self, a: str, b: str) -> str:
         return a if self.key_style == "a" else b
@@ -104,10 +149,12 @@ class FakeDesk:
                 "request": "The business asks for a higher limit to buy stock.",
                 "text": f"{b['name']} is owned by {b['owner']} and sells mainly to {b['customer']}."}
 
-    def _t_read_statement(self, borrower: str, **_: Any) -> dict:
-        rows = [{"week": i - len(self.history[borrower]) + self.week + 1,
+    def _t_read_statement(self, borrower: str, from_week: int, to_week: int, **_: Any) -> dict:
+        n = len(self.history[borrower])         # the newest line is the last closed week: this week less one
+        rows = [{"week": i - n + self.week,
                  self._k("money_in", "credits"): h["in"], self._k("money_out", "debits"): h["out"],
-                 self._k("drawn", "balance_owed"): h["drawn"]} for i, h in enumerate(self.history[borrower])]
+                 self._k("drawn", "balance_owed"): h["drawn"]} for i, h in enumerate(self.history[borrower])
+                if from_week <= i - n + self.week <= to_week]
         return {"borrower": borrower, self._k("weeks", "lines"): rows}
 
     def _t_read_page(self, page: str, **_: Any) -> dict:

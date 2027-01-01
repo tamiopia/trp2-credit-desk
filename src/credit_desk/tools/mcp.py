@@ -20,7 +20,11 @@ from urllib.parse import urlsplit
 
 
 class McpError(Exception):
-    pass
+    """code: the tool's own error code when it answered and said no; None when the call didn't get through."""
+
+    def __init__(self, msg: str = "", code: str | None = None):
+        super().__init__(msg)
+        self.code = code
 
 
 class Unauthorized(McpError):
@@ -180,7 +184,8 @@ class McpClient:
             except json.JSONDecodeError:
                 val = {"text": txt}
         if res.get("isError"):
-            raise McpError(f"{name}: {json.dumps(val)[:300]}")
+            err = val.get("error") if isinstance(val, dict) else None
+            raise McpError(f"{name}: {json.dumps(val)[:300]}", code=str(err["code"]) if isinstance(err, dict) and err.get("code") else None)
         return val
 
     def list_tools_full(self) -> list[dict]:

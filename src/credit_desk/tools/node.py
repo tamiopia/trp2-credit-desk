@@ -23,6 +23,8 @@ TOOLS = {
     "send_officer": "credit_send_officer",
     "file_outlook": "credit_file_outlook",
 }
+# Answers that won't change however often the same call is sent.
+FINAL_CODES = {"invalid_args", "unknown_tool", "not_found", "run_ended"}
 WRITES = {"set_limit", "ask_security", "send_officer", "file_outlook", "open_desk"}
 
 # Our logical argument -> words a tool's property may use for it, best first.
@@ -31,6 +33,8 @@ SYNONYMS: dict[str, list[str]] = {
     "limit": ["limit", "new_limit", "amount", "value", "limit_k"],
     "reason": ["reason", "note", "why", "rationale", "comment"],
     "page": ["page", "page_id", "name", "id", "doc"],
+    "from_week": ["from_week", "start_week", "first_week", "from", "since"],
+    "to_week": ["to_week", "end_week", "last_week", "to", "until"],
     "chances": ["chances", "outlooks", "outlook", "probabilities", "forecasts", "items", "entries"],
     "idempotency_key": ["idempotency_key", "request_id", "key"],
 }
@@ -66,7 +70,10 @@ def shape_value(prop: dict, value: Any) -> Any:
     """Outlooks come as {borrower: pct}. Give them in the shape the property asks for."""
     if not isinstance(value, dict):
         if prop.get("type") == "integer" and isinstance(value, (int, float)):
-            return int(round(value))
+            value = int(round(value))
+        if isinstance(value, (int, float)) and not isinstance(value, bool):     # keep to the tool's own range
+            value = max(value, prop["minimum"]) if "minimum" in prop else value
+            value = min(value, prop["maximum"]) if "maximum" in prop else value
         return value
     if prop.get("type") == "array":
         item = (prop.get("items") or {}).get("properties") or {}
@@ -123,5 +130,10 @@ class DeskTools:
             except McpError as e:
                 last = e
                 self._log("tool", tool=name, args=args, ok=False, error=str(e), attempt=i + 1)
+                if e.code == "run_ended":           # like a 401: the run is over, nothing more is sent
+                    self.stopped = True
+                    raise Unauthorized("the run has ended") from e
+                if e.code in FINAL_CODES:
+                    raise
                 time.sleep(0.5 * (2 ** i))
         raise McpError(str(last))

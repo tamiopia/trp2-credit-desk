@@ -33,7 +33,7 @@ def parse_desk(raw: Any) -> DeskSnapshot:
 
 
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
-              tries: int = 6, wait_s: float = 5.0) -> dict[str, Any]:
+              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 12) -> dict[str, Any]:
     import time
 
     for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
@@ -56,12 +56,14 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
         cap = shape.first_number_near(shape.to_text(pages.get("handbook")), "capital")
         if cap:
             desk.capital = cap
+    # the last closed week is the one before this: a week's line is whole only after it closes
+    span = {"from_week": week - weeks_back, "to_week": week - 1}
     records: dict[str, dict[str, Any]] = {}
     for b in desk.borrowers:
         rec: dict[str, Any] = {}
         for kind in ("read_file", "read_statement"):
             try:
-                rec[kind.replace("read_", "")] = tools.call(kind, borrower=b.borrower_id)
+                rec[kind.replace("read_", "")] = tools.call(kind, borrower=b.borrower_id, **(span if kind == "read_statement" else {}))
             except Exception as e:
                 rec[kind.replace("read_", "")] = {"error": str(e)}
         records[b.borrower_id] = rec

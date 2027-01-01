@@ -14,7 +14,7 @@ def test_desk_and_statement_read_by_shape_in_two_spellings(style):
     snap = parse_desk(d.call("read_desk"))
     assert len(snap.borrowers) == 10 and snap.funds == d.funds and snap.week == 1
     assert all(b.limit and b.drawn is not None for b in snap.borrowers)
-    rows = statement_series(d.call("read_statement", borrower="B01"))
+    rows = statement_series(d.call("read_statement", borrower="B01", from_week=-11, to_week=0))
     assert len(rows) == 9 and all(r["in"] is not None and r["drawn"] is not None for r in rows)
 
 

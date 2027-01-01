@@ -15,6 +15,7 @@ Decisions that separate them: ...
 |--------|------------------------------|-------------|------------|----------------------------------------|
 | Files and console output use UTF-8 explicitly | On Windows the default is cp1252: `control_room.py` crashed on `→`, so 1 of 44 tests failed | No Sim Hours run yet. Bench, no model, seeds 1 2 3: mean 2,792.8 | Same bench: mean 2,792.8 (`runs/bench-utf8.json`) | Carries over: it changes no decision, only how files are read and printed |
 | Relay connection: reply first and ack after, connections kept open, describe built once at start, times logged | Check health timed out at 5 s: each call opened a new TLS connection | Check health: `endpoint_timeout`, 5,002 ms. Bench, no model, seeds 1 2 3: mean 2,792.8 | Check health: ok, 353 ms. Same bench: mean 2,792.8 | Carries over: it changes no decision, only how answers are sent |
+| Statements are read with the weeks the tool asks for (the last 12 closed weeks); a refused call is not sent again; the fake desk refuses calls the run would refuse | Practice run 01a2d02b, every week: all statement reads failed on missing `from_week` and `to_week`, three tries each | 01a2d02b: 0. Bench, no model, seeds 1 2 3: mean 2,792.8 | No Sim Hours run yet. Same bench: mean 2,792.8 (`runs/bench-statement-weeks.json`) | Carries over: it is about reading the bank's records, not this quarter |
 
 ## Local bench (fake desk, not the real world)
 `python -m replay.bench --seeds 1 2 3 --no-model --label code-only` on Dec 31: mean book value

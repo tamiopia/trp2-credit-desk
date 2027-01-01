@@ -58,7 +58,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         return {"desk": desk, "skip": True}
     week_hint = state.get("week") or state["tick"].week
     pages_have = recall(ctx, "pages", "all")
-    got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have)
+    got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have,
+                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_back", 12)))
     desk: DeskSnapshot = got["desk"]
     week = got["week"]
     if not desk.borrowers:            # not ready: work nothing and leave the tick open, so a repeat works it

@@ -14,7 +14,7 @@ from pathlib import Path
 from .tools.node import SYNONYMS, TOOLS, map_args
 
 SAMPLE = {
-    "open_desk": {}, "read_desk": {}, "read_file": {"borrower": "B01"}, "read_statement": {"borrower": "B01"},
+    "open_desk": {}, "read_desk": {}, "read_file": {"borrower": "B01"}, "read_statement": {"borrower": "B01", "from_week": -11, "to_week": 0},
     "read_page": {"page": "handbook"}, "set_limit": {"borrower": "B01", "limit": 5400, "reason": "r", "idempotency_key": "k"},
     "ask_security": {"borrower": "B01", "reason": "r", "idempotency_key": "k"}, "send_officer": {"borrower": "B01", "idempotency_key": "k"},
     "file_outlook": {"chances": {"B01": 12.0, "B02": 40.0}, "idempotency_key": "k"},

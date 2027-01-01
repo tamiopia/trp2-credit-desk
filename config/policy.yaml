@@ -8,6 +8,9 @@ cap:                          # NBE SBB/87: one borrower or connected group at m
   pct: 25
   fallback: funds             # if capital can't be found in the desk or handbook, use 25% of desk funds
 
+statement:
+  weeks_back: 12              # closed weeks of account history read each week (the signals use the last 8)
+
 moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit
   harsh_step_pct: 3           # brief: below drawn and more than 3% under the old limit is a harsh step
