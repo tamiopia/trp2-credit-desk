@@ -109,12 +109,14 @@ class DeskTools:
         self.client = McpClient(url, token, timeout=timeout, keep_alive=True, max_idle=8)
         self.runlog = runlog
         self.schemas: dict[str, dict] = {}
+        self.about: dict[str, str] = {}         # what each tool says about itself, where a run may state its limits
         self.stopped = False
 
     def discover(self) -> dict[str, dict]:
         try:
             for t in self.client.list_tools_full():
                 self.schemas[t.get("name", "")] = t.get("inputSchema") or t.get("input_schema") or {}
+                self.about[t.get("name", "")] = str(t.get("description") or "")
         except Unauthorized:
             self.stopped = True
             raise
@@ -122,7 +124,14 @@ class DeskTools:
             self._log("tools_list_failed", error=str(e))
         if self.runlog:
             self.runlog.write_json("tools-list.json", self.schemas)
+            self.runlog.write_json("tools-about.json", self.about)
         return self.schemas
+
+    def says(self, logical: str) -> str:
+        """The tool's description and those of its fields."""
+        name = TOOLS[logical]
+        props = (self.schemas.get(name) or {}).get("properties") or {}
+        return ". ".join([self.about.get(name, ""), *(str(p.get("description") or "") for p in props.values() if isinstance(p, dict))])
 
     def _log(self, node: str, **kw: Any) -> None:
         if self.runlog:

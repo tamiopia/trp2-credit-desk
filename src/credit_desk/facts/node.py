@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..memory.node import recall
+from ..memory.node import recall, remember
+from ..rules import learn, most_weeks
 from ..schemas import DeskSnapshot, Fact, RawEvent, Signals
 from ..state import DeskContext, DeskState
 from . import shape
@@ -25,6 +26,17 @@ def statement_series(raw: Any) -> list[dict[str, float]]:
         drawn, _ = shape.get_num(row, "drawn", exclude=[wk_k])
         out.append({"week": wk, "in": inflow, "out": outflow, "drawn": drawn})
     return sorted(out, key=lambda r: (r["week"] is None, r["week"]))
+
+
+def tool_weeks(ctx: DeskContext) -> int | None:
+    return most_weeks(ctx.tools.says("read_statement")) if hasattr(ctx.tools, "says") else None
+
+
+def statement_weeks(ctx: DeskContext) -> int:
+    """Weeks to ask for: what a refusal taught us this run, else what the tool says, else the config."""
+    cfg = ctx.policy.get("statement") or {}
+    learnt = (recall(ctx, "rules", "statement_weeks") or {}).get("weeks")
+    return int(learnt or min(tool_weeks(ctx) or cfg.get("weeks_back", 8), cfg.get("weeks_wanted", 12)))
 
 
 def _mean(xs: list[float]) -> float | None:
@@ -60,13 +72,18 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     week_hint = state.get("week") or state["tick"].week
     pages_have = recall(ctx, "pages", "all")
     got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have,
-                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_back", 8)),
+                    weeks_back=statement_weeks(ctx),
+                    on_shorter=lambda n: remember(ctx, "rules", "statement_weeks", {"weeks": n, "from": "refusal"}),
                     parallel=int((ctx.settings.get("tools") or {}).get("parallel", 1)))
     desk: DeskSnapshot = got["desk"]
     week = got["week"]
     if not desk.borrowers:            # not ready: work nothing and leave the tick open, so a repeat works it
         return {"desk": desk, "week": week, "skip": True, "errors": ["facts: the desk shows no borrowers yet"]}
     ctx.extras["week"] = week
+    rules = learn(ctx, shape.to_text(got["pages"].get("handbook")))
+    if ctx.runlog:
+        learnt = recall(ctx, "rules", "statement_weeks") or {"weeks": statement_weeks(ctx), "from": "tool" if tool_weeks(ctx) else "config"}
+        ctx.runlog.write_json("rules.json", {**rules, "statement.weeks": {"value": learnt["weeks"], "from": learnt["from"]}})
     facts: list[Fact] = []
     sigs: list[Signals] = []
     notes, costs = [], []
@@ -101,8 +118,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
             for name, value in reading.fields.items():
                 facts.append(Fact(fact_id=f"{bid}:{name}:officer", subject_id=bid, field=name, value=value,
                                   record_ids=reading.record_ids, source="notes_reader", week=week))
-    from ..memory.node import remember
-
     remember(ctx, "pages", "all", {k: v for k, v in got["pages"].items() if k != "market"})
     if ctx.runlog:
         ctx.runlog.write_week(week, "facts.json", {"signals": [s.model_dump() for s in sigs],

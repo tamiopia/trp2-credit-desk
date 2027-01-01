@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..schemas import BorrowerRow, DeskSnapshot
+from ..rules import shorter
 from . import shape
 
 PAGES = ("handbook", "closed-files", "market")
@@ -42,7 +43,8 @@ def parse_desk(raw: Any) -> DeskSnapshot:
 
 
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
-              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1) -> dict[str, Any]:
+              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1,
+              on_shorter: Any = None) -> dict[str, Any]:
     import time
 
     for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
@@ -56,11 +58,25 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
     week = desk.week if desk.week is not None else (week_hint or 0)
     pages = dict(have_pages or {})
     refused: list[tuple[str, str]] = []
-    span = {"from_week": week - weeks_back, "to_week": week - 1}    # a week's line is whole only after it closes
+    allowed = {"weeks": weeks_back}
+
+    def span(weeks: int) -> dict[str, int]:         # a week's line is whole only after it closes
+        return {"from_week": week - weeks, "to_week": week - 1}
 
     def read(job: tuple[str, dict]) -> Any:
         try:
-            return tools.call(job[0], **job[1])
+            if job[0] != "read_statement":
+                return tools.call(job[0], **job[1])
+            weeks = allowed["weeks"]
+            try:
+                return tools.call(job[0], **job[1], **span(weeks))
+            except Exception as e:  # refused as too long: ask once for what the refusal allows, else for half
+                fewer = shorter(weeks, f"{getattr(e, 'code', None) or ''} {e}")
+                if fewer is None:
+                    raise
+                got = tools.call(job[0], **job[1], **span(fewer))
+                allowed["weeks"] = min(allowed["weeks"], fewer)
+                return got
         except Exception as e:      # a record that won't read is noted, the week goes on
             refused.append((job[0], str(getattr(e, "code", None) or e)[:80]))
             return {"error": str(e)}
@@ -72,7 +88,7 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
     bids = [b.borrower_id for b in desk.borrowers]
     jobs = [("read_page", {"page": p}) for p in want]
     for bid in bids:
-        jobs += [("read_file", {"borrower": bid}), ("read_statement", {"borrower": bid, **span})]
+        jobs += [("read_file", {"borrower": bid}), ("read_statement", {"borrower": bid})]
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         got = list(pool.map(read, jobs))
     for p, page in zip(want, got):
@@ -88,6 +104,8 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
         runlog.write_week(week, "raw/desk.json", desk_raw)
         runlog.write_week(week, "raw/pages.json", pages)
         runlog.write_week(week, "raw/records.json", records)
+    if allowed["weeks"] < weeks_back and on_shorter:
+        on_shorter(allowed["weeks"])
     counts = Counter(refused)
     asked = Counter(j[0] for j in jobs)
     problems = [f"{tool} failed {n} of {asked[tool]}: {why}" for (tool, why), n in sorted(counts.items())]

@@ -28,6 +28,7 @@ from credit_desk.tools.node import map_args
 
 ROOT = Path(__file__).resolve().parents[1]
 WEEKS = 13
+NUMBERS = {4: "four", 8: "eight", 12: "twelve"}
 
 
 def refuse(tool: str, code: str) -> None:
@@ -45,6 +46,8 @@ def B(limit: float, need: float, change: Callable[[int], float], *, choice: bool
 class RuleDesk:
     """The handbook's rules, played by code."""
 
+    weeks_over, span, visits_a_week, free_harsh, window, pages = 5, 8, 2, 2, 4, {}     # another bank may differ
+
     def __init__(self, book: dict[str, dict], funds: float):
         self.b, self.funds, self.week = book, float(funds), 0
         self.opening_funds = float(funds)
@@ -57,7 +60,7 @@ class RuleDesk:
         self.interest = 0.0
         for i in range(-12, 0):                 # a quarter of history, drifting up to today's need
             for x in book.values():
-                self._line(x, i + 1, x["need"] * (1 + 0.004 * i), 0.0)
+                self._line(x, i, x["need"] * (1 + 0.004 * i), 0.0)
 
     @staticmethod
     def _line(x: dict, week: int, drawn: float, change: float) -> None:
@@ -88,13 +91,13 @@ class RuleDesk:
             x["over"] = x["over"] + 1 if x["drawn"] > x["limit"] + 0.5 else 0
             self.interest += x["drawn"] * 0.0035
             self._line(x, self.week, x["drawn"], d)
-            if x["over"] >= 5:
+            if x["over"] >= self.weeks_over:
                 x["status"] = "stopped trading"
         self.week += 1
 
     def _harsh(self) -> None:
         self.harsh.append(self.week)
-        if sum(1 for w in self.harsh if w > self.week - 4) > 2:
+        if sum(1 for w in self.harsh if w > self.week - self.window) > self.free_harsh:
             self.funds = round(self.funds * 0.985, 1)
 
     # ---------------------------------------------------------------- tools
@@ -130,11 +133,13 @@ class RuleDesk:
                 "valued_last_year": x["worth"], "asks_for": 0}
 
     def _t_read_statement(self, borrower: str, from_week: int, to_week: int) -> dict:
-        if not 1 <= to_week - from_week + 1 <= 8:
-            refuse("read_statement", "one_to_eight_weeks")
+        if not 1 <= to_week - from_week + 1 <= self.span:
+            refuse("read_statement", f"one_to_{NUMBERS[self.span]}_weeks")
         return {"borrower": borrower, "lines": [h for h in self.b[borrower]["hist"] if from_week <= h["week"] <= to_week]}
 
     def _t_read_page(self, page: str) -> dict:
+        if page in self.pages:
+            return {"text": self.pages[page]}
         return {"text": f"{page}: made-up bank. Limits use the desk's funds."}
 
     def _t_set_limit(self, borrower: str, limit: int, reason: str) -> dict:
@@ -161,8 +166,8 @@ class RuleDesk:
         return {"ok": True, "borrower": borrower}
 
     def _t_send_officer(self, borrower: str) -> dict:
-        if sum(1 for w, _ in self.visits if w == self.week) >= 2:
-            refuse("send_officer", "two_visits_a_week")
+        if sum(1 for w, _ in self.visits if w == self.week) >= self.visits_a_week:
+            refuse("send_officer", "no_visits_left")
         self.visits.append((self.week, borrower))
         return {"seen": "The shop is open and the staff are at work."}
 
@@ -360,6 +365,28 @@ def statement_window(runs: Path) -> tuple[RuleDesk, list[Check]]:
                ("book", True, str(d.value()["book"]))]
 
 
+def another_banks_rules(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """The same desk under other numbers: it has to read them from the handbook and the refusals."""
+    book = {f"W{i}": B(5000, 4500 + 30 * i, climb(60), note="Late 12 days. Profit thin.") for i in range(1, 6)}
+    d, judge = RuleDesk(book, 27000), ScriptedJudge()
+    d.weeks_over, d.span, d.visits_a_week, d.free_harsh, d.window = 3, 4, 3, 1, 6
+    d.pages = {"handbook": "Head office trims the desk's funds by 2% for each harsh step after the first within six weeks. "
+               "A harsh step is registering security, or a limit under what is drawn and more than 5% under the old limit. "
+               "After three weeks running over the limit it stops trading. Visits: three a week. "
+               "Outlook: filed by the close of weeks 3, 7 and 11."}
+    weeks = play(d, judge, runs, "another_banks_rules")
+    per_week = {w: sum(1 for v, _ in d.visits if v == w) for w in range(1, 5)}
+    most = max((sum(1 for h in d.harsh if w - 6 < h <= w) for w in range(1, 14)), default=0)
+    no = sum("read_statement" in x for x in d.refused)
+    return d, [("outlooks go out in this bank's weeks", sorted(d.outlooks) == [3, 7, 11], str(sorted(d.outlooks))),
+               ("its number of visits is used", max(per_week.values()) == 3, f"most in a week {max(per_week.values())}"),
+               ("its harsh-step allowance is kept", most <= 1, f"most in six weeks {most}"),
+               ("statements are read after one shorter try", judge.cases[0]["signals"]["weeks_seen"] == 4 and no <= 5,
+                f"{judge.cases[0]['signals']['weeks_seen']} weeks seen, {no} refusals all quarter"),
+               ("week 1 reports no failed reads", "0 errors" in weeks[0]["summary"], weeks[0]["summary"]),
+               ("book", True, str(d.value()["book"]))]
+
+
 def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
     """A run starts on a desk that was stopped, and week 1 arrives while the session is still being made."""
     import threading
@@ -403,7 +430,7 @@ def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
 
 
 SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
-                                    statement_window, message_right_after_start)}
+                                    statement_window, another_banks_rules, message_right_after_start)}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -103,8 +103,9 @@ def test_deliver_waits_until_shortly_before_the_deadline(tmp_path: Path, monkeyp
     assert a["status"] == "handled"
     due = (time.time() + 15 + 0.1) * 1000
     t0 = time.time()
+    fd.runner.took = 5                                           # longer than any delay of a busy computer
     b = fd.call("deliver", {"event_id": "e2", "payload": {"week": 2}, "_deadline_wall_ms": due})
-    assert b["status"] == "deferred" and time.time() - t0 < 0.6
+    assert b["status"] == "deferred" and time.time() - t0 < 4
 
 
 def test_a_week_still_waiting_when_a_newer_one_arrives_is_dropped(tmp_path: Path, monkeypatch):

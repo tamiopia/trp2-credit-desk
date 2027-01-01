@@ -1,0 +1,87 @@
+"""The run's own rules, read at run time from its handbook, tool descriptions and refusals.
+
+Another run may use other numbers, so config/policy.yaml only holds the fallback for a rule that
+isn't found. What was found, and where, is written to runs/<run_id>/rules.json.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen".split())}
+ORDINALS = {w: i for i, w in enumerate("zeroth first second third fourth fifth sixth seventh eighth".split())}
+N = r"(\d+|" + "|".join(WORDS) + r")"
+TH = r"(\d+(?:st|nd|rd|th)|" + "|".join(ORDINALS) + r")"
+PCT = r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent)"
+
+# (part of the policy, its key, the wordings that state it, the least and most that make sense)
+HANDBOOK: list[tuple[str, str, list[str], float, float]] = [
+    ("moves", "harsh_max", [rf"each harsh step after the {TH}", rf"more than {N} harsh steps"], 0, 20),
+    ("moves", "harsh_window_weeks", [rf"harsh step after the \S+ (?:with)?in (?:any )?{N} weeks",
+                                     rf"harsh steps (?:with)?in (?:any )?{N} weeks"], 1, 52),
+    ("moves", "harsh_step_pct", [rf"more than {PCT} (?:under|below) the old limit"], 0, 50),
+    ("officer", "visits_per_week", [rf"visits?\W+{N} (?:a|per|each|every) week", rf"{N} visits? (?:a|per|each|every) week"], 0, 50),
+    ("allocation", "stops_after_weeks_over", [rf"after {N} weeks (?:running |in a row |straight )?over (?:the|its) limit"], 1, 52),
+]
+OUTLOOK_WEEKS = r"(?:filed|file them|due)[^.]{0,40}weeks? ((?:\d+|,|and|\s)+)"
+
+
+def number(word: str) -> float | None:
+    w = word.lower()
+    if w in WORDS or w in ORDINALS:
+        return float(WORDS.get(w, ORDINALS.get(w, 0)))
+    m = re.match(r"\d+(\.\d+)?", w)
+    return float(m.group(0)) if m else None
+
+
+def from_handbook(text: str) -> dict[tuple[str, str], Any]:
+    """The rules a handbook states in so many words. One it doesn't state is left out."""
+    t = re.sub(r"\s+", " ", (text or "").lower())
+    found: dict[tuple[str, str], Any] = {}
+    for part, key, wordings, least, most in HANDBOOK:
+        for w in wordings:
+            m = re.search(w, t)
+            v = number(m.group(1)) if m else None
+            if v is not None and least <= v <= most:
+                found[(part, key)] = int(v) if v == int(v) else v
+                break
+    m = re.search(OUTLOOK_WEEKS, t)
+    weeks = [int(x) for x in re.findall(r"\d+", m.group(1))] if m else []
+    if weeks and all(1 <= w <= 60 for w in weeks):
+        found[("outlook", "weeks")] = weeks
+    return found
+
+
+def learn(ctx: Any, handbook: str) -> dict[str, dict[str, Any]]:
+    """Put the handbook's numbers over the fallbacks in this run's policy; says where each came from."""
+    found = from_handbook(handbook)
+    out: dict[str, dict[str, Any]] = {}
+    keys = [(p, k) for p, k, *_ in HANDBOOK] + [("outlook", "weeks")]
+    for part, key in keys:
+        have = (ctx.policy.get(part) or {}).get(key)
+        if (part, key) in found:
+            ctx.policy[part] = {**(ctx.policy.get(part) or {}), key: found[(part, key)]}
+        out[f"{part}.{key}"] = {"value": found.get((part, key), have), "fallback": have,
+                                "from": "handbook" if (part, key) in found else "config"}
+    return out
+
+
+def most_weeks(text: str) -> int | None:
+    """The most weeks a text allows at a time: 'one_to_eight_weeks', 'at most 6 weeks', 'up to ten weeks'."""
+    t = re.sub(r"[_\s]+", " ", (text or "").lower())
+    for w in (rf"{N} (?:to|-|and|or) {N} weeks", rf"(?:at most|up to|maximum(?: of)?|max|no more than|limit(?: of| is)?) {N} weeks",
+              rf"{N} weeks (?:at most|at a time|or fewer|or less|maximum|max)"):
+        m = re.search(w, t)
+        if m:
+            return int(number(m.groups()[-1]) or 0) or None
+    return None
+
+
+def shorter(asked: int, refusal: str) -> int | None:
+    """After a refusal for too long a span: how many weeks to ask for instead, if a shorter one could help."""
+    t = refusal.lower()
+    if asked <= 1 or not re.search(r"week|span|range|too (long|many)|window", t):
+        return None
+    said = most_weeks(refusal)
+    return said if said and said < asked else max(1, asked // 2)

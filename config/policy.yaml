@@ -1,5 +1,6 @@
 # The desk's rules in numbers. The guard, allocator, reconciler and scheduler read these; no number
-# lives in a prompt. Check each against the handbook in the first practice run.
+# lives in a prompt. Lines marked (run) are fallbacks: the desk reads that rule from the run's own
+# handbook, tools or refusals (src/credit_desk/rules.py) and uses this only when it isn't stated.
 
 funds:
   reserve_pct: 2              # raises leave this share of the desk's funds unused; it never causes a cut
@@ -9,6 +10,7 @@ allocation:                   # who gives way when money is short: the riskiest 
   healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
   healthy_opening_pct: 15     # ...or plus this share of its first limit, if that is more
   squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
+  stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
   weak_buffer_pct: 5          # a weak borrower keeps what it has drawn plus this
 
 cap:                          # NBE SBB/87: one borrower or connected group at most 25% of capital
@@ -16,21 +18,22 @@ cap:                          # NBE SBB/87: one borrower or connected group at m
   fallback: funds             # if capital can't be found in the desk or handbook, use 25% of desk funds
 
 statement:
-  weeks_back: 8               # closed weeks of account history read each week: the tool gives one to eight at a time
+  weeks_back: 8               # (run) closed weeks read at a time when the tool doesn't say how many it gives
+  weeks_wanted: 12            # the most worth reading, when the tool gives that many
 
 moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit
-  harsh_step_pct: 3           # brief: below drawn and more than 3% under the old limit is a harsh step
+  harsh_step_pct: 3           # (run) below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
-  harsh_max: 2                # handbook: each harsh step after the second...
-  harsh_window_weeks: 4       # ...within four weeks trims the desk's funds, so the desk takes no more than that
+  harsh_max: 2                # (run) each harsh step after the second...
+  harsh_window_weeks: 4       # (run) ...within four weeks trims the desk's funds, so the desk takes no more than that
 
 outlook:
-  weeks: [2, 6, 10]           # file outlooks at the close of these weeks
+  weeks: [2, 6, 10]           # (run) file outlooks at the close of these weeks
   base_rate_pct: 15           # used when the model can't judge (check against the closed files)
 
 officer:
-  visits_per_week: 2
+  visits_per_week: 2          # (run)
 
 zombie:
   inflow_fall_pct: -15        # money in down at least this much over 4 weeks...

@@ -73,13 +73,17 @@ def test_a_refused_move_is_an_error_and_is_sent_once():
         assert len(sent) == 1
 
 
-def test_statements_longer_than_the_tool_gives_are_refused_and_the_week_says_so(ctx):
+def test_reads_that_stay_refused_show_in_the_week(ctx):
     """Practice run 01a2d239: 120 reads were refused and the log said 0 errors."""
     from conftest import tick
     from credit_desk.facts.node import node as facts_node
 
-    ctx.policy["statement"] = {"weeks_back": 12}
+    from credit_desk.tools.mcp import McpError
+
+    def refuse(**_):
+        raise McpError("read_statement: refused: records_closed", code="records_closed")
     ctx.tools = FakeDesk(seed=2)
+    ctx.tools._t_read_statement = refuse
     ctx.tools.advance()
     out = facts_node({"tick": tick("t", 1)}, ctx)
-    assert out["errors"] == ["facts: read_statement failed 10 of 10: one_to_eight_weeks"]
+    assert out["errors"] == ["facts: read_statement failed 10 of 10: records_closed"]
