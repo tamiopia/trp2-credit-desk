@@ -47,6 +47,7 @@ class DeskRunner:
         self.app = build_graph(self.ctx)
         self.ledger: list = []
         self.opening = threading.Lock()
+        self.ctx.extras["open"] = self.open
 
     def open(self) -> None:
         """tools/list, then credit_open_desk once per run (kept in memory, so a restart doesn't reopen).

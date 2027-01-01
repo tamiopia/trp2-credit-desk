@@ -243,6 +243,7 @@ def play(desk: RuleDesk, judge: ScriptedJudge, runs: Path, name: str) -> list[di
 
     s = load_settings()
     s["tracing"] = {**s.get("tracing", {}), "enabled": False}
+    s["tools"] = {**s.get("tools", {}), "ready_wait_s": 0.01, "ready_for_s": 5}
     r = DeskRunner(name, desk, llm=judge, settings=s, store=InMemoryStore(), runs_dir=runs, data_dir=runs / "data")
     r.open()
     weeks = []
@@ -409,6 +410,38 @@ def another_banks_rules(runs: Path) -> tuple[RuleDesk, list[Check]]:
                ("book", True, str(d.value()["book"]))]
 
 
+def books_still_opening(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Week 1 arrives while the books are still opening, and the first opening call is lost."""
+    desks = {}
+    for name, lost in (("books_opening", 0), ("opening_lost", 1)):
+        d = RuleDesk({"S1": B(5000, 3000, flat), "S2": B(5000, 4300, climb(60))}, 11000)
+        plain, left, state = d.call, [4], {"lost": lost, "open": False}
+
+        def call(logical: str, _plain=plain, _left=left, _state=state, _d=d, **kw: Any) -> Any:
+            if logical == "open_desk":
+                _d.calls.append((logical, kw))
+                if _state["lost"]:
+                    _state["lost"] -= 1
+                    raise McpError("connection lost")
+                _state["open"] = True
+                return {"ok": True}
+            if _state["open"] and _left[0]:
+                _left[0] -= 1
+            if not _state["open"] or _left[0]:
+                refuse(logical, "desk_not_open")
+            return _plain(logical, **kw)
+        d.call = call
+        desks[name] = (d, play(d, ScriptedJudge(), runs, name))
+    d, weeks = desks["books_opening"]
+    opened = sum(1 for c in d.calls if c[0] == "open_desk")
+    lost_weeks = desks["opening_lost"][1]
+    return d, [("week 1 is worked once the books are open", bool(weeks[0]["sent"]), weeks[0]["summary"]),
+               ("the wait isn't an error", "0 errors" in weeks[0]["summary"], weeks[0]["summary"]),
+               ("the desk is opened once", opened == 1, f"{opened} times"),
+               ("a lost opening call is sent again", bool(lost_weeks[0]["sent"]), lost_weeks[0]["summary"]),
+               ("book", True, str(d.value()["book"]))]
+
+
 def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
     """A run starts on a desk that was stopped, and week 1 arrives while the session is still being made."""
     import threading
@@ -452,7 +485,7 @@ def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
 
 
 SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
-                                    statement_window, another_banks_rules, message_right_after_start)}
+                                    statement_window, another_banks_rules, books_still_opening, message_right_after_start)}
 
 
 def main(argv: list[str] | None = None) -> int:

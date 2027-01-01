@@ -15,6 +15,7 @@ from typing import Any
 from ..schemas import BorrowerRow, DeskSnapshot
 from ..risk import closed
 from ..rules import shorter
+from ..tools.mcp import Unauthorized
 from . import shape, statement
 
 PAGES = ("handbook", "closed-files", "market")
@@ -99,19 +100,33 @@ def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back:
 
 
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
-              tries: int = 6, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1,
+              ready_for_s: float = 30.0, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1,
               on_shorter: Any = None, accounts: dict[str, dict[int, dict]] | None = None,
-              alone_from: int | None = None, span: int = 8) -> dict[str, Any]:
+              alone_from: int | None = None, span: int = 8, reopen: Any = None) -> dict[str, Any]:
     import time
 
-    for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
-        desk_raw = tools.call("read_desk")
-        desk = parse_desk(desk_raw)
-        if desk.borrowers:
-            break
+    give_up, tries = time.time() + ready_for_s, 0
+    while True:                       # the books are ready a while after the desk opens; until then it refuses, or shows nobody
+        tries += 1
+        refusal = None
+        try:
+            desk_raw = tools.call("read_desk")
+            desk = parse_desk(desk_raw)
+            if desk.borrowers:
+                break
+        except Unauthorized:          # the run is over: never again
+            raise
+        except Exception as e:
+            refusal = e
         if runlog:
-            runlog.step("desk_not_ready", attempt=i + 1, raw=desk_raw)
+            runlog.step("desk_not_ready", attempt=tries, **({"error": str(refusal)} if refusal else {"raw": desk_raw}))
+        if time.time() + wait_s > give_up:
+            if refusal:
+                raise refusal
+            break
         time.sleep(wait_s)
+        if refusal and reopen:        # in case the opening call itself was lost; it opens nothing twice
+            reopen()
     week = desk.week if desk.week is not None else (week_hint or 0)
     pages = dict(have_pages or {})
     refused: list[tuple[str, str]] = []

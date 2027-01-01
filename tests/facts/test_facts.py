@@ -87,3 +87,42 @@ def test_reads_that_stay_refused_show_in_the_week(ctx):
     ctx.tools.advance()
     out = facts_node({"tick": tick("t", 1)}, ctx)
     assert out["errors"] == ["facts: read_statement failed 10 of 10: records_closed"]
+
+
+@pytest.mark.parametrize("refusals,ready_for,works", [(3, 5, True), (10 ** 6, 0.05, False)])
+def test_week_1_waits_for_the_books_to_open_but_not_forever(refusals, ready_for, works):
+    """Practice run 01a2d2a4: the books answered desk_not_open once and week 1 was lost."""
+    from credit_desk.facts.reader import read_week
+    from credit_desk.tools.mcp import McpError
+
+    d, left, reopened = FakeDesk(seed=2), [refusals], []
+    d.advance()
+    plain = d.call
+
+    def call(logical, **kw):
+        if logical == "read_desk" and left[0]:
+            left[0] -= 1
+            raise McpError("read_desk: refused: desk_not_open", code="desk_not_open")
+        return plain(logical, **kw)
+    d.call = call
+    go = lambda: read_week(d, None, 1, None, ready_for_s=ready_for, wait_s=0.01, reopen=lambda: reopened.append(1))  # noqa: E731
+    if works:
+        assert len(go()["desk"].borrowers) == 10 and len(reopened) == refusals
+    else:
+        with pytest.raises(McpError, match="desk_not_open"):
+            go()
+
+
+def test_a_401_while_waiting_is_never_tried_again():
+    from credit_desk.facts.reader import read_week
+    from credit_desk.tools.mcp import Unauthorized
+
+    calls = []
+
+    class Over:
+        def call(self, logical, **kw):
+            calls.append(logical)
+            raise Unauthorized("over")
+    with pytest.raises(Unauthorized):
+        read_week(Over(), None, 1, None, ready_for_s=5, wait_s=0.01)
+    assert calls == ["read_desk"]

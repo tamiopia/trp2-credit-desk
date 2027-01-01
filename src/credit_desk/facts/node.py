@@ -86,7 +86,9 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                     accounts={k["id"]: {int(r["week"]): r for r in k["weeks"]} for k in search(ctx, "accounts", limit=1000)},
                     alone_from=read_apart_from(ctx.tools.says("read_statement")) if hasattr(ctx.tools, "says") else None,
                     on_shorter=lambda n: remember(ctx, "rules", "statement_weeks", {"weeks": n, "from": "refusal"}),
-                    parallel=int((ctx.settings.get("tools") or {}).get("parallel", 1)))
+                    parallel=int((ctx.settings.get("tools") or {}).get("parallel", 1)), reopen=ctx.extras.get("open"),
+                    ready_for_s=float((ctx.settings.get("tools") or {}).get("ready_for_s", 30)),
+                    wait_s=float((ctx.settings.get("tools") or {}).get("ready_wait_s", 5)))
     desk: DeskSnapshot = got["desk"]
     week = got["week"]
     if not desk.borrowers:            # not ready: work nothing and leave the tick open, so a repeat works it
