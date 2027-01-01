@@ -49,9 +49,9 @@ def test_each_borrowers_history_is_read_up_to_the_last_closed_week(ctx):
     ctx.tools = FakeDesk(seed=2)
     ctx.tools.advance()
     out = facts_node({"tick": tick("t", 1)}, ctx)
-    assert all(s.weeks_seen == 8 and s.inflow_trend_pct is not None for s in out["signals"])
+    assert all(s.weeks_seen == 9 and s.inflow_trend_pct is not None for s in out["signals"])
     spans = {(k["from_week"], k["to_week"]) for n, k in ctx.tools.calls if n == "read_statement"}
-    assert spans == {(-7, 0)} and "errors" not in out
+    assert max(b for _, b in spans) == 0 and all(b - a < 8 for a, b in spans) and "errors" not in out
 
 
 @pytest.mark.parametrize("code,tries,error", [("invalid_args", 1, McpError), ("run_ended", 1, Unauthorized), (None, 3, McpError)])
@@ -86,7 +86,7 @@ def test_records_are_read_a_few_at_once_and_stay_with_their_borrower():
     desk.call = slow
     got = read_week(desk, None, 1, None, parallel=5)
     assert most[0] == 5
-    assert all(r["file"]["borrower"] == b and r["statement"]["borrower"] == b for b, r in got["records"].items())
+    assert all(r["file"]["borrower"] == b and all(x["borrower"] == b for x in r["statement"]["answers"]) for b, r in got["records"].items())
     assert set(got["pages"]) == {"handbook", "closed-files", "market"}
 
 

@@ -47,6 +47,7 @@ class RuleDesk:
     """The handbook's rules, played by code."""
 
     weeks_over, span, visits_a_week, free_harsh, window, pages = 5, 8, 2, 2, 4, {}     # another bank may differ
+    apart_from: int | None = 1          # weeks from here on are read on their own: a span across it gives the part before
 
     def __init__(self, book: dict[str, dict], funds: float):
         self.b, self.funds, self.week = book, float(funds), 0
@@ -135,7 +136,17 @@ class RuleDesk:
     def _t_read_statement(self, borrower: str, from_week: int, to_week: int) -> dict:
         if not 1 <= to_week - from_week + 1 <= self.span:
             refuse("read_statement", f"one_to_{NUMBERS[self.span]}_weeks")
-        return {"borrower": borrower, "lines": [h for h in self.b[borrower]["hist"] if from_week <= h["week"] <= to_week]}
+        apart = self.apart_from is not None and from_week < self.apart_from <= to_week
+        rows = [r for h in self.b[borrower]["hist"] if from_week <= h["week"] <= (self.apart_from - 1 if apart else to_week)
+                for r in self.rows(h)]
+        return {"rows": rows, **({"note": f"weeks from {self.apart_from} on are read on their own"} if apart else {})}
+
+    @staticmethod
+    def rows(h: dict) -> list[str]:
+        """A week as the run gives it: one text per payment, week|in or out|other party|amount."""
+        a, b = round(h["money_in"] * 0.6), round(h["money_out"] * 0.8)
+        return [f"{h['week']}|in|Counter sales|{a}", f"{h['week']}|in|A customer|{h['money_in'] - a}",
+                f"{h['week']}|out|Goods for resale|{b}", f"{h['week']}|out|Wages and rent|{h['money_out'] - b}"]
 
     def _t_read_page(self, page: str) -> dict:
         if page in self.pages:
@@ -358,9 +369,19 @@ def statement_window(runs: Path) -> tuple[RuleDesk, list[Check]]:
     d2, j2 = RuleDesk({"S1": B(5000, 3000, flat), "S2": B(5000, 3000, flat)}, 11000), ScriptedJudge()
     d2._t_read_statement = lambda **_: refuse("read_statement", "records_closed")       # the tool refuses whatever we ask
     weeks = play(d2, j2, runs, "statement_refused")
+    d3, j3 = RuleDesk({"S1": B(5000, 3000, flat), "S2": B(5000, 3000, flat)}, 11000), ScriptedJudge()
+    d3.rows = lambda h: [f"week {h['week']} closed"]                  # rows that carry nothing we can use
+    junk = play(d3, j3, runs, "statement_unreadable")
+    late = [c for c in judge.cases if c["borrower_id"] == "S2" and c["week"] == 9]
+    last = late[0]["statement_last_weeks"][-1] if late else {}
+    row9 = late[0]["desk_row"] if late else {}
     cites = sum(any(i.startswith("statement:") for i in c["record_ids_you_may_cite"]) for c in j2.cases)
     return d, [("no statement read is refused", no == 0, f"{no} refused"),
                ("eight weeks of account history seen", seen >= 8, f"{seen} weeks"),
+               ("weeks on both sides of the split are read", [r["week"] for r in late[0]["statement_last_weeks"]] == list(range(1, 9)),
+                f"week 9 shows weeks {[r['week'] for r in late[0]['statement_last_weeks']]}"),
+               ("who paid and what was owed are known", bool(last.get("who")) and abs((last.get("drawn") or 0) - row9["drawn"]) < 1, str(last)[:160]),
+               ("rows that can't be read show as errors", "0 errors" not in junk[0]["summary"], junk[0]["summary"]),
                ("a refused read shows in the week's summary", "0 errors" not in weeks[0]["summary"], weeks[0]["summary"]),
                ("an unread statement can't be cited", cites == 0, f"offered in {cites} of {len(j2.cases)} cases"),
                ("book", True, str(d.value()["book"]))]
@@ -382,7 +403,7 @@ def another_banks_rules(runs: Path) -> tuple[RuleDesk, list[Check]]:
     return d, [("outlooks go out in this bank's weeks", sorted(d.outlooks) == [3, 7, 11], str(sorted(d.outlooks))),
                ("its number of visits is used", max(per_week.values()) == 3, f"most in a week {max(per_week.values())}"),
                ("its harsh-step allowance is kept", most <= 1, f"most in six weeks {most}"),
-               ("statements are read after one shorter try", judge.cases[0]["signals"]["weeks_seen"] == 4 and no <= 5,
+               ("statements are read after one shorter try", judge.cases[0]["signals"]["weeks_seen"] >= 8 and no <= 5,
                 f"{judge.cases[0]['signals']['weeks_seen']} weeks seen, {no} refusals all quarter"),
                ("week 1 reports no failed reads", "0 errors" in weeks[0]["summary"], weeks[0]["summary"]),
                ("book", True, str(d.value()["book"]))]

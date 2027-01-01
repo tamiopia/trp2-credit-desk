@@ -24,6 +24,10 @@ Decide, for this borrower, this week:
 How to read the records:
 - The file is the borrower's own story and its accounts are old. The statement shows what the
   money is actually doing, week by week. When they disagree, the statement wins.
+- statement_last_weeks gives each closed week's money in and out, and under "who" each other party with what it
+  paid ("in: name") or was paid ("out: name"). Look for a payer that stopped or pays less, new cost lines, the same
+  sums going in and out with one party, and money spent on something other than the business.
+  "drawn" there is what was owed at that week's close; worked_out means code worked it back from the flows.
 - Money in falling while drawn rises, a borrower at its limit, or new money paying old debt are
   signs of a business that can't recover (zombie lending). Don't feed it: hold or free unused
   headroom, ask for security, raise the outlook.

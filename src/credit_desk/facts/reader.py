@@ -1,8 +1,10 @@
 """Reader: each week, read what the bank knows. Raw answers are kept whole in the run folder.
 
 Pages (handbook, closed files, market) are read once per run and the market page every week.
-Files and statements are read for every borrower every week, a few at once: a week lasts two minutes
-and one record can take several seconds.
+Files are read for every borrower every week, a few at once: a week lasts two minutes and one record
+can take several seconds. A closed week's account lines don't change, so they are kept and only the
+weeks not seen yet are asked for. Weeks an answer leaves out are asked for once more on their own, and
+an answer with rows we can't read, or with no rows at all, is a failed read.
 """
 from __future__ import annotations
 
@@ -11,8 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..schemas import BorrowerRow, DeskSnapshot
+from ..risk import closed
 from ..rules import shorter
-from . import shape
+from . import shape, statement
 
 PAGES = ("handbook", "closed-files", "market")
 
@@ -42,9 +45,63 @@ def parse_desk(raw: Any) -> DeskSnapshot:
                         borrower_cap=cap, borrowers=rows, record_id=f"desk:w{int(week) if week is not None else 0}", raw=raw)
 
 
+def lines_of(account: dict[int, dict]) -> list[dict]:
+    return [account[w] for w in sorted(account) if not account[w].get("empty")]
+
+
+def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back: int, allowed: dict[str, int],
+                   alone_from: int | None) -> tuple[dict[int, dict], list[Any], list[str]]:
+    """(the account by week, the answers as they came, what went wrong). A week's line is whole only after it closes."""
+    account, answers, wrong, shorter_ok, refused_for_good = dict(have), [], [], [True], [False]
+
+    def ask(a: int, b: int) -> bool:
+        """One span, in shorter pieces when the tool takes fewer weeks. False when it gave nothing.
+        After a refusal nothing more is asked about this borrower this week."""
+        if refused_for_good[0]:
+            return False
+        most = allowed["weeks"]
+        if b - a + 1 > most:
+            return any([ask(x, y) for x, y in statement.spans(list(range(a, b + 1)), most, alone_from)])
+        try:
+            raw = tools.call("read_statement", borrower=bid, from_week=a, to_week=b)
+        except Exception as e:
+            fewer = shorter(b - a + 1, f"{getattr(e, 'code', None) or ''} {e}")
+            if fewer is not None and shorter_ok[0]:     # refused as too long: once more with what the refusal allows, else half
+                shorter_ok[0] = False
+                before, allowed["weeks"] = allowed["weeks"], min(allowed["weeks"], fewer)
+                if ask(a, b):
+                    return True
+                allowed["weeks"] = before
+                return False
+            wrong.append(str(getattr(e, "code", None) or e)[:80])
+            refused_for_good[0] = True
+            return False
+        answers.append(raw)
+        lines, bad = statement.weekly(raw, (a, b))
+        if bad:
+            wrong.append("rows that can't be read")
+        account.update({r["week"]: r for r in lines if a <= r["week"] <= b})
+        if not lines and not bad and b < week - 1:          # before the account began: kept as empty, not asked for again
+            account.update({w: {"week": w, "empty": True} for w in range(a, b + 1)})
+        return bool(lines)
+
+    want = [w for w in range(week - back, week) if w not in account]
+    for a, b in statement.spans(want, allowed["weeks"], alone_from):
+        if not ask(a, b):
+            continue
+        left = [w for w in range(a, b + 1) if w not in account]
+        if left and len(left) < b - a + 1:              # part of the span came: the rest may have to be asked alone
+            for x, y in statement.spans(left, allowed["weeks"], alone_from):
+                ask(x, y)
+    if not wrong and all(r.get("empty") for r in account.values()):
+        wrong.append("no account rows")
+    return account, answers, wrong
+
+
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
               tries: int = 6, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1,
-              on_shorter: Any = None) -> dict[str, Any]:
+              on_shorter: Any = None, accounts: dict[str, dict[int, dict]] | None = None,
+              alone_from: int | None = None, span: int = 8) -> dict[str, Any]:
     import time
 
     for i in range(tries):            # the books are ready a few virtual minutes after the desk opens
@@ -58,25 +115,18 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
     week = desk.week if desk.week is not None else (week_hint or 0)
     pages = dict(have_pages or {})
     refused: list[tuple[str, str]] = []
-    allowed = {"weeks": weeks_back}
-
-    def span(weeks: int) -> dict[str, int]:         # a week's line is whole only after it closes
-        return {"from_week": week - weeks, "to_week": week - 1}
+    allowed = {"weeks": span}
+    accounts = accounts if accounts is not None else {}
 
     def read(job: tuple[str, dict]) -> Any:
         try:
             if job[0] != "read_statement":
                 return tools.call(job[0], **job[1])
-            weeks = allowed["weeks"]
-            try:
-                return tools.call(job[0], **job[1], **span(weeks))
-            except Exception as e:  # refused as too long: ask once for what the refusal allows, else for half
-                fewer = shorter(weeks, f"{getattr(e, 'code', None) or ''} {e}")
-                if fewer is None:
-                    raise
-                got = tools.call(job[0], **job[1], **span(fewer))
-                allowed["weeks"] = min(allowed["weeks"], fewer)
-                return got
+            bid = job[1]["borrower"]
+            account, answers, wrong = read_statement(tools, bid, accounts.get(bid, {}), week, weeks_back, allowed, alone_from)
+            accounts[bid] = account
+            refused.extend(("read_statement", w) for w in dict.fromkeys(wrong))
+            return {"weeks": lines_of(account), "answers": answers, **({"error": wrong[0]} if wrong and not lines_of(account) else {})}
         except Exception as e:      # a record that won't read is noted, the week goes on
             refused.append((job[0], str(getattr(e, "code", None) or e)[:80]))
             return {"error": str(e)}
@@ -87,15 +137,18 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
     want = [p for p in PAGES if p == "market" or failed(pages.get(p))]
     bids = [b.borrower_id for b in desk.borrowers]
     jobs = [("read_page", {"page": p}) for p in want]
-    for bid in bids:
-        jobs += [("read_file", {"borrower": bid}), ("read_statement", {"borrower": bid})]
+    done = {b.borrower_id for b in desk.borrowers if closed(b) and accounts.get(b.borrower_id)}
+    jobs += [("read_file", {"borrower": bid}) for bid in bids]
+    jobs += [("read_statement", {"borrower": bid}) for bid in bids if bid not in done]     # a closed account has no new lines
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         got = list(pool.map(read, jobs))
     for p, page in zip(want, got):
         if not failed(page) or p not in pages:
             pages[p] = page
-    rest = got[len(want):]
-    records = {bid: {"file": rest[2 * i], "statement": rest[2 * i + 1]} for i, bid in enumerate(bids)}
+    byjob = {(j[0], j[1].get("borrower")): g for j, g in zip(jobs, got)}
+    records = {bid: {"file": byjob[("read_file", bid)],
+                     "statement": byjob.get(("read_statement", bid)) or {"weeks": lines_of(accounts[bid])}}
+               for bid in bids}
     if desk.capital is None:
         cap = shape.first_number_near(shape.to_text(pages.get("handbook")), "capital")
         if cap:
@@ -104,9 +157,9 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
         runlog.write_week(week, "raw/desk.json", desk_raw)
         runlog.write_week(week, "raw/pages.json", pages)
         runlog.write_week(week, "raw/records.json", records)
-    if allowed["weeks"] < weeks_back and on_shorter:
+    if allowed["weeks"] < span and on_shorter:
         on_shorter(allowed["weeks"])
     counts = Counter(refused)
     asked = Counter(j[0] for j in jobs)
     problems = [f"{tool} failed {n} of {asked[tool]}: {why}" for (tool, why), n in sorted(counts.items())]
-    return {"desk": desk, "week": week, "pages": pages, "records": records, "problems": problems}
+    return {"desk": desk, "week": week, "pages": pages, "records": records, "accounts": accounts, "problems": problems}

@@ -46,16 +46,18 @@ def test_the_desk_finds_out_how_many_weeks_it_may_read(settings, most, says, fir
         if n > most:
             raise McpError("refused", code=f"one_to_{most}_weeks")
         half = (from_week + to_week) // 2                 # the fake desk itself gives eight at most
-        a, b = plain(borrower, from_week, half), plain(borrower, half + 1, to_week)
+        a = plain(borrower, from_week, half)
+        b = plain(borrower, half + 1, to_week) if half < to_week else {}
         k = next(k for k, v in a.items() if isinstance(v, list))
-        return {**a, k: a[k] + b[k]}
+        return {**a, k: a[k] + b.get(k, [])}
     desk._t_read_statement, desk.says = read, lambda logical: says
     ctx = make_context(settings, store=InMemoryStore(), tools=desk)
     for w in (1, 2):
         desk.advance()
         out = facts_node({"tick": tick(f"t{w}", w)}, ctx)
-        assert "errors" not in out and out["signals"][0].weeks_seen == min(then, 8 + w)
-        assert spans[0] == (first if w == 1 else then)
+        assert "errors" not in out and out["signals"][0].weeks_seen == 8 + w
+        assert spans[0] == (first if w == 1 else 1)            # once read, only the week that closed since is asked for
+        assert w > 1 or max(spans[10:]) <= then
         spans.clear()
     assert statement_weeks(ctx) == then
 

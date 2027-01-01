@@ -1,6 +1,7 @@
 """Chain engine and groups.
 
-From each borrower's file it finds who owns it and who it sells to. Two borrowers with an owner in
+From each borrower's file it finds who owns it and who it sells to, and from its statement which other
+borrowers it pays or is paid by. Two borrowers with an owner in
 common, or the same group named in their files, are one group (the central bank's cap counts them
 together). A borrower named as another's
 customer is a trade link: if one can't pay, the other is hit (Kiyotaki and Moore). Outside payers
@@ -60,6 +61,13 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                 links.append(ChainLink(subject_id=bid, other=other, kind="trade", record_ids=[rid]))
             else:
                 payers[tl].add(bid)
+        for line in ((rec.get("statement") or {}).get("weeks") or []) if isinstance(rec.get("statement"), dict) else []:
+            for who in line.get("who") or {}:               # "in: a name" or "out: a name": another borrower paid, or was paid
+                name = who.split(": ", 1)[-1].strip().lower()
+                other = next((b for b, n in names.items() if b != bid and n and n == name), None)
+                link = ChainLink(subject_id=bid, other=other, kind="trade", record_ids=[f"statement:{bid}:w{state.get('week', 0)}"]) if other else None
+                if link and not any(l.subject_id == bid and l.other == other for l in links):
+                    links.append(link)
     for payer, bs in payers.items():
         if len(bs) > 1:
             for b in sorted(bs):

@@ -8,24 +8,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..memory.node import recall, remember
-from ..rules import learn, most_weeks
+from ..memory.node import recall, remember, search
+from ..rules import learn, most_weeks, read_apart_from
 from ..schemas import DeskSnapshot, Fact, RawEvent, Signals
 from ..state import DeskContext, DeskState
 from . import shape
 from .notes_reader import read_note
 from .reader import read_week
+from .statement import weekly
 
 
-def statement_series(raw: Any) -> list[dict[str, float]]:
-    out = []
-    for row in shape.find_series(raw):
-        wk, wk_k = shape.get_num(row, "week")
-        inflow, in_k = shape.get_num(row, "inflow", exclude=[wk_k])
-        outflow, _ = shape.get_num(row, "outflow", exclude=[wk_k, in_k])
-        drawn, _ = shape.get_num(row, "drawn", exclude=[wk_k])
-        out.append({"week": wk, "in": inflow, "out": outflow, "drawn": drawn})
-    return sorted(out, key=lambda r: (r["week"] is None, r["week"]))
+def statement_series(raw: Any) -> list[dict[str, Any]]:
+    """One line per week: money in, money out, what was owed when the statement says it, and who paid whom."""
+    return weekly(raw)[0]
 
 
 def tool_weeks(ctx: DeskContext) -> int | None:
@@ -33,15 +28,30 @@ def tool_weeks(ctx: DeskContext) -> int | None:
 
 
 def statement_weeks(ctx: DeskContext) -> int:
-    """Weeks to ask for: what a refusal taught us this run, else what the tool says, else the config."""
+    """Weeks to ask for in one call: what a refusal taught us this run, else what the tool says, else the config."""
     cfg = ctx.policy.get("statement") or {}
     learnt = (recall(ctx, "rules", "statement_weeks") or {}).get("weeks")
-    return int(learnt or min(tool_weeks(ctx) or cfg.get("weeks_back", 8), cfg.get("weeks_wanted", 12)))
+    return int(learnt or tool_weeks(ctx) or cfg.get("weeks_back", 8))
 
 
 def _mean(xs: list[float]) -> float | None:
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
+
+
+def worked_back(series: list[dict], row: Any, week: int) -> list[dict]:
+    """What was owed at the close of each week, when the statement doesn't say: from what is owed today,
+    suppliers still waiting included, back through each week's money out less money in."""
+    if not series or row.drawn is None or any(r.get("drawn") is not None for r in series):
+        return series
+    owed, out = (row.drawn or 0.0) + (row.waiting or 0.0), []
+    for i, r in enumerate(reversed(series)):
+        if r["week"] != week - 1 - i:                       # a week is missing: what was owed before it isn't known
+            out.append(dict(r))
+            continue
+        out.append({**r, "drawn": round(owed, 1), "worked_out": True})
+        owed -= (r["out"] or 0.0) - (r["in"] or 0.0)
+    return out[::-1]
 
 
 def signals_for(bid: str, series: list[dict], limit: float | None, drawn: float | None, rec_id: str) -> Signals:
@@ -72,7 +82,9 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     week_hint = state.get("week") or state["tick"].week
     pages_have = recall(ctx, "pages", "all")
     got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have,
-                    weeks_back=statement_weeks(ctx),
+                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_wanted", 12)), span=statement_weeks(ctx),
+                    accounts={k["id"]: {int(r["week"]): r for r in k["weeks"]} for k in search(ctx, "accounts", limit=1000)},
+                    alone_from=read_apart_from(ctx.tools.says("read_statement")) if hasattr(ctx.tools, "says") else None,
                     on_shorter=lambda n: remember(ctx, "rules", "statement_weeks", {"weeks": n, "from": "refusal"}),
                     parallel=int((ctx.settings.get("tools") or {}).get("parallel", 1)))
     desk: DeskSnapshot = got["desk"]
@@ -80,6 +92,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     if not desk.borrowers:            # not ready: work nothing and leave the tick open, so a repeat works it
         return {"desk": desk, "week": week, "skip": True, "errors": ["facts: the desk shows no borrowers yet"]}
     ctx.extras["week"] = week
+    for bid, account in got["accounts"].items():
+        remember(ctx, "accounts", bid, {"id": bid, "weeks": [account[w] for w in sorted(account)]})
     rules = learn(ctx, shape.to_text(got["pages"].get("handbook")))
     if ctx.runlog:
         learnt = recall(ctx, "rules", "statement_weeks") or {"weeks": statement_weeks(ctx), "from": "tool" if tool_weeks(ctx) else "config"}
@@ -97,8 +111,10 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                               record_ids=[desk.record_id], source="desk", week=week))
         rec = got["records"].get(bid, {})
         st_id = f"statement:{bid}:w{week}"
-        series = statement_series(rec.get("statement"))
-        if series and series[-1]["drawn"] is not None:
+        series = worked_back(statement_series(rec.get("statement")), b, week)
+        if isinstance(rec.get("statement"), dict):
+            rec["statement"] = {**rec["statement"], "weeks": series}        # what the judge and the chains see
+        if series and not series[-1].get("worked_out") and series[-1]["drawn"] is not None:
             facts.append(Fact(fact_id=f"{bid}:drawn:statement", subject_id=bid, field="drawn",
                               value=series[-1]["drawn"], record_ids=[st_id], source="statement", week=week))
         file_raw = rec.get("file") if isinstance(rec.get("file"), dict) else {}

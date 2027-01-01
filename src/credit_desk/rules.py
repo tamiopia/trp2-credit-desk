@@ -78,6 +78,12 @@ def most_weeks(text: str) -> int | None:
     return None
 
 
+def read_apart_from(text: str) -> int | None:
+    """The week from which a tool reads on their own: 'weeks from 1 on are read on their own'."""
+    m = re.search(r"weeks? from (-?\d+) (?:on|onwards?) (?:are|is) read (?:on their own|separately|apart)", re.sub(r"\s+", " ", (text or "").lower()))
+    return int(m.group(1)) if m else None
+
+
 def shorter(asked: int, refusal: str) -> int | None:
     """After a refusal for too long a span: how many weeks to ask for instead, if a shorter one could help."""
     t = refusal.lower()

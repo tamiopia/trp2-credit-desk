@@ -60,6 +60,7 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
         r2 = desk.row(other)
         if r2 or s2:
             neigh[other] = {"kind": l.kind, "limit": r2.limit if r2 else None, "drawn": r2.drawn if r2 else None,
+                            "status": r2.status if r2 else None, "weeks_over": r2.weeks_over if r2 else None,
                             "inflow_trend_pct": s2.inflow_trend_pct if s2 else None}
         else:
             neigh[other] = {"kind": l.kind, "outside_party": True}
