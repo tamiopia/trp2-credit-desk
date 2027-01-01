@@ -25,6 +25,7 @@ from .. import __version__
 from ..schemas import RawEvent, TickInput
 
 FINAL_WORDS = re.compile(r"valu|final|quarter[_ .-]?(over|closed|end)|closed|ended", re.I)
+FINAL_ID = re.compile(r"(^|[-_.:])(end|final|valuation)$", re.I)     # e.g. an id that ends in "-END"
 
 
 def find_url_token(args: dict) -> tuple[str | None, str | None]:
@@ -61,7 +62,7 @@ def tick_from(args: dict) -> TickInput:
                 break
         if week is not None:
             break
-    final = bool(FINAL_WORDS.search(kind) or payload.get("final") or payload.get("valued") or ev.get("final"))
+    final = bool(FINAL_WORDS.search(kind) or (week is None and FINAL_ID.search(eid)) or payload.get("final") or payload.get("valued") or ev.get("final"))
     return TickInput(tick_id=eid, at=str(ev.get("virtual_now") or ""), week=week, final=final,
                      events=[RawEvent(event_id=eid, kind=kind, payload=payload)])
 

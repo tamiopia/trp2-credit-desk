@@ -21,7 +21,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     if not dup:
         remember(ctx, "ticks", tick.tick_id, {"state": "started", "week": tick.week})
     if ctx.runlog:
-        ctx.runlog.step("intake", tick_id=tick.tick_id, week=tick.week, final=tick.final, duplicate=dup)
+        ctx.runlog.step("intake", tick_id=tick.tick_id, week=tick.week, final=tick.final, duplicate=dup,
+                        kind=tick.events[0].kind if tick.events else None)
     out: dict = {"ledger": ledger, "skip": dup, "events": list(tick.events)}
     if tick.week is not None:
         out["week"] = tick.week

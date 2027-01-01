@@ -125,3 +125,22 @@ def test_the_relays_deadline_is_read_as_it_is_sent():
     assert deadline_ms({"deadline_wall_ms": 1798788978061}) == 1798788978061
     assert deadline_ms({"deadline": 1798788978}) == 1798788978000.0
     assert deadline_ms({}) is None and deadline_ms({"deadline": "soon"}) is None
+
+
+def test_the_end_of_the_quarter_is_known_by_its_id_too():
+    assert tick_from({"event_id": "CD-END", "kind": "tick"}).final                 # the first practice run's last message
+    assert not tick_from({"event_id": "CD-W13", "kind": "tick", "payload": {"week": 13}}).final
+    assert not tick_from({"event_id": "weekend-3", "kind": "tick"}).final
+
+
+def test_the_end_message_records_the_valuation_and_moves_nothing(tmp_path: Path):
+    import json
+
+    desk = FakeDesk(seed=5)
+    fd = FrontDoor(tmp_path, desk_factory=lambda rid, url, tok: DeskRunner(rid, desk, llm=None, data_dir=tmp_path / "d",
+                                                                             runs_dir=tmp_path / "r"))
+    fd.call("start_session", {"run_id": "r1", "world": {"mcp_url": "https://x", "operator_token": "t"}})
+    a = fd.call("deliver", {"event_id": "CD-END", "kind": "tick"})
+    assert a["status"] == "handled" and a["summary"] == "valuation recorded"
+    assert len(json.loads((tmp_path / "r" / "r1" / "valuation.json").read_text(encoding="utf-8"))["borrowers"]) == 10
+    assert {c[0] for c in desk.calls} == {"open_desk", "read_desk"}
