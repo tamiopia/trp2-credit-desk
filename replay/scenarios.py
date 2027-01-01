@@ -36,10 +36,11 @@ def refuse(tool: str, code: str) -> None:
 
 
 def B(limit: float, need: float, change: Callable[[int], float], *, choice: bool = False, worth: float = 2500,
-      lots: dict[int, float] | None = None, leaves: int | None = None, note: str = "Never late. Steady profit.") -> dict:
-    """One borrower: what it needs to borrow moves by change(week); lots are purchases it makes if they fit."""
+      lots: dict[int, float] | None = None, leaves: int | None = None, yearly: bool = False, note: str = "Never late. Steady profit.") -> dict:
+    """One borrower: what it needs to borrow moves by change(week); lots are purchases it makes if they fit.
+    yearly: last year's same weeks moved the same way, so its statement shows the season."""
     return dict(limit=float(limit), opening=float(limit), need=float(need), change=change, choice=choice, worth=worth,
-                lots=lots or {}, leaves=leaves, note=note, drawn=min(need, limit), waiting=0.0, over=0, status="trading",
+                lots=lots or {}, leaves=leaves, note=note, yearly=yearly, drawn=min(need, limit), waiting=0.0, over=0, status="trading",
                 security=None, skipped=0, bought=0, hist=[])
 
 
@@ -59,6 +60,9 @@ class RuleDesk:
         self.outlooks: dict[int, dict] = {}
         self.visits: list[tuple[int, str]] = []
         self.interest = 0.0
+        for i in range(-59, -12):               # the year before
+            for x in book.values():
+                self._line(x, i, x["need"], x["change"](i + 52) if x["yearly"] and i >= -52 else 0.0)
         for i in range(-12, 0):                 # a quarter of history, drifting up to today's need
             for x in book.values():
                 self._line(x, i, x["need"] * (1 + 0.004 * i), 0.0)
@@ -442,6 +446,24 @@ def books_still_opening(runs: Path) -> tuple[RuleDesk, list[Check]]:
                ("book", True, str(d.value()["book"]))]
 
 
+def over_funds_from_start(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Limits add up to more than the funds on day one; a season, a slow payer and a failing one all draw more."""
+    book = {"S1": B(4200, 3000, season(420, 5, 9), yearly=True, worth=3500), "T1": B(5600, 5200, climb(170, 2, 10, back=1300), worth=3500, note="Never late. Its main customer is slow to pay."),
+            "F1": B(6000, 5300, climb(260), worth=800, note="Late 25 days. Loss. Orders falling."),
+            "H1": B(6000, 2600, flat), "H2": B(5500, 3000, flat), "H3": B(5200, 3300, flat)}
+    d = RuleDesk(book, 30500)
+    weeks = play(d, ScriptedJudge(), runs, "over_funds_from_start")
+    over = [w["week"] for w in weeks if w["free"] < -1]
+    good = {"S1", "T1", "H1", "H2", "H3"}
+    starved, blocked, v = cut_below_need(weeks, ["H1", "H2", "H3"]), sum("over_funds" in x for x in d.refused), d.value()
+    return d, [("inside the funds after week 1, and it stays there", not over, f"over at the end of weeks {over}"),
+               ("no raise is refused for lack of funds", blocked == 0, f"{blocked} refused"),
+               ("the season seen last year has room when it comes", not any(w["before"]["S1"]["drawn"] > w["before"]["S1"]["limit"] + 1 for w in weeks), f"limit {book['S1']['limit']:.0f}"),
+               ("no sound borrower stops or leaves", not good & set(v["stopped"] + v["left"]), f"stopped {v['stopped']}, left {v['left']}"),
+               ("no healthy borrower is cut to what it has drawn", not starved, ", ".join(starved[:6]) or "none"),
+               ("book", True, str(v["book"]))]
+
+
 def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
     """A run starts on a desk that was stopped, and week 1 arrives while the session is still being made."""
     import threading
@@ -485,7 +507,7 @@ def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
 
 
 SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
-                                    statement_window, another_banks_rules, books_still_opening, message_right_after_start)}
+                                    statement_window, another_banks_rules, books_still_opening, over_funds_from_start, message_right_after_start)}
 
 
 def main(argv: list[str] | None = None) -> int:

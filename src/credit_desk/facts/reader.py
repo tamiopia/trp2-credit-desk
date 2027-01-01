@@ -50,7 +50,7 @@ def lines_of(account: dict[int, dict]) -> list[dict]:
     return [account[w] for w in sorted(account) if not account[w].get("empty")]
 
 
-def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back: int, allowed: dict[str, int],
+def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back: int | list[int], allowed: dict[str, int],
                    alone_from: int | None) -> tuple[dict[int, dict], list[Any], list[str]]:
     """(the account by week, the answers as they came, what went wrong). A week's line is whole only after it closes."""
     account, answers, wrong, shorter_ok, refused_for_good = dict(have), [], [], [True], [False]
@@ -69,11 +69,8 @@ def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back:
             fewer = shorter(b - a + 1, f"{getattr(e, 'code', None) or ''} {e}")
             if fewer is not None and shorter_ok[0]:     # refused as too long: once more with what the refusal allows, else half
                 shorter_ok[0] = False
-                before, allowed["weeks"] = allowed["weeks"], min(allowed["weeks"], fewer)
-                if ask(a, b):
-                    return True
-                allowed["weeks"] = before
-                return False
+                allowed["weeks"] = min(allowed["weeks"], fewer)
+                return ask(a, b)
             wrong.append(str(getattr(e, "code", None) or e)[:80])
             refused_for_good[0] = True
             return False
@@ -86,7 +83,7 @@ def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back:
             account.update({w: {"week": w, "empty": True} for w in range(a, b + 1)})
         return bool(lines)
 
-    want = [w for w in range(week - back, week) if w not in account]
+    want = [w for w in (range(week - back, week) if isinstance(back, int) else back) if w not in account]
     for a, b in statement.spans(want, allowed["weeks"], alone_from):
         if not ask(a, b):
             continue
@@ -100,7 +97,7 @@ def read_statement(tools: Any, bid: str, have: dict[int, dict], week: int, back:
 
 
 def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[str, Any] | None,
-              ready_for_s: float = 30.0, wait_s: float = 5.0, weeks_back: int = 8, parallel: int = 1,
+              ready_for_s: float = 30.0, wait_s: float = 5.0, weeks_back: Any = 8, parallel: int = 1,
               on_shorter: Any = None, accounts: dict[str, dict[int, dict]] | None = None,
               alone_from: int | None = None, span: int = 8, reopen: Any = None) -> dict[str, Any]:
     import time
@@ -138,7 +135,7 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
             if job[0] != "read_statement":
                 return tools.call(job[0], **job[1])
             bid = job[1]["borrower"]
-            account, answers, wrong = read_statement(tools, bid, accounts.get(bid, {}), week, weeks_back, allowed, alone_from)
+            account, answers, wrong = read_statement(tools, bid, accounts.get(bid, {}), week, weeks_back(week, len(bids)) if callable(weeks_back) else weeks_back, allowed, alone_from)
             accounts[bid] = account
             refused.extend(("read_statement", w) for w in dict.fromkeys(wrong))
             return {"weeks": lines_of(account), "answers": answers, **({"error": wrong[0]} if wrong and not lines_of(account) else {})}

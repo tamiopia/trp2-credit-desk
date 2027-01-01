@@ -1,0 +1,26 @@
+from credit_desk.forecast import need_path, weeks_to_read
+
+
+def line(w, net):
+    return {"week": w, "in": 100.0, "out": 100.0 + net}
+
+
+def test_last_years_season_is_seen_before_it_comes():
+    series = [line(w, 300 if -44 <= w <= -42 else 0) for w in range(-55, 4)]
+    path = need_path(series, 1000, 4, 10)
+    assert path[:4] == [1000] * 4 and path[6] == 1900 and max(path) == 1900       # weeks 8 to 10
+
+
+def test_a_new_pace_is_carried_on_for_a_few_weeks_only_and_interest_is_added():
+    series = [line(w, 200 if w >= 0 else 0) for w in range(-8, 4)]
+    assert need_path(series, 1000, 4, 6) == [1200, 1400, 1600, 1800, 1800, 1800]
+    assert need_path([line(w, 0) for w in range(0, 4)], 1000, 4, 2, interest_pct=1) == [1010, 1020.1]
+
+
+def test_too_little_known_gives_no_forecast():
+    assert need_path([line(3, 50)], 1000, 4, 5) == [] and need_path([], 1000, 4, 5) == []
+
+
+def test_recent_weeks_and_last_years_coming_weeks_are_read_within_what_exists():
+    weeks = weeks_to_read(2, 3, 26, 4, -50)
+    assert weeks[:1] == [-50] and -26 in weeks and -25 not in weeks and weeks[-3:] == [-1, 0, 1]

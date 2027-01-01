@@ -14,7 +14,17 @@ allocation:                   # who gives way when money is short: the riskiest 
   support_below_outlook_pct: 85   # one short of its limit is carried in steps below this outlook, and let go above it...
   support_most_pct: 25        # ...up to this much over its first limit in all
   stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
+  need_weeks_ahead: 3         # limits are set for the most a borrower is forecast to need in this many weeks...
+  need_buffer_pct: 10         # ...plus this; when funds stay short even healthy borrowers keep no more than that
+  funds_weeks_ahead: 1        # room is freed early enough to be inside the desk's funds this many weeks on
+  suppliers_wait_pct: 10      # (run) share of its first limit a borrower can owe suppliers before it runs over the limit
+  trend_weeks: 4              # how long a borrower's recent pace of borrowing is carried on, over its season
   weak_buffer_pct: 5          # a weak borrower keeps what it has drawn plus this
+
+quarter:
+  weeks: 13                   # (run) weeks in which limits can be set
+  weeks_after: 13             # (run) weeks from then to the valuation, with the limits left as they are
+  interest_week_pct: 0        # (run) interest a week on what is drawn
 
 cap:                          # NBE SBB/87: one borrower or connected group at most 25% of capital
   pct: 25                     # used only when the desk page doesn't give the figure itself
@@ -22,7 +32,8 @@ cap:                          # NBE SBB/87: one borrower or connected group at m
 
 statement:
   weeks_back: 8               # (run) weeks asked for at a time when the tool doesn't say how many it gives
-  weeks_wanted: 12            # closed weeks read in all, in as many calls as that takes
+  weeks_wanted: 12            # recent closed weeks read, in as many calls as that takes
+  last_year: true             # also read the weeks a year before the ones still to come: they show the season
 
 moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit

@@ -55,4 +55,4 @@ def test_addons_off_leave_the_core_path_unchanged(tmp_path, fake_llm):
     calls_off, llm_off = _quarter_with(tmp_path / "a", fake_llm, {"override_log": False, "borrower_explanation": False})
     assert all("borrower_explanation" not in c["schema"]["properties"] for c in llm_off.calls)
     calls_off2, _ = _quarter_with(tmp_path / "b", fake_llm, {})
-    assert calls_off == calls_off2
+    assert sorted(map(repr, calls_off)) == sorted(map(repr, calls_off2))       # reads run side by side

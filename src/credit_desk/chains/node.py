@@ -61,8 +61,9 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                 links.append(ChainLink(subject_id=bid, other=other, kind="trade", record_ids=[rid]))
             else:
                 payers[tl].add(bid)
+        since = (state.get("week") or 0) - 12               # last year's partners may be gone
         for line in ((rec.get("statement") or {}).get("weeks") or []) if isinstance(rec.get("statement"), dict) else []:
-            for who in line.get("who") or {}:               # "in: a name" or "out: a name": another borrower paid, or was paid
+            for who in (line.get("who") or {}) if line["week"] >= since else {}:               # "in: a name" or "out: a name": another borrower paid, or was paid
                 name = who.split(": ", 1)[-1].strip().lower()
                 other = next((b for b, n in names.items() if b != bid and n and n == name), None)
                 link = ChainLink(subject_id=bid, other=other, kind="trade", record_ids=[f"statement:{bid}:w{state.get('week', 0)}"]) if other else None

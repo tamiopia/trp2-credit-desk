@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..forecast import need_path, weeks_to_read
 from ..memory.node import recall, remember, search
+from ..risk import closed
 from ..rules import learn, most_weeks, read_apart_from
 from ..schemas import DeskSnapshot, Fact, RawEvent, Signals
 from ..state import DeskContext, DeskState
@@ -34,12 +36,32 @@ def statement_weeks(ctx: DeskContext) -> int:
     return int(learnt or tool_weeks(ctx) or cfg.get("weeks_back", 8))
 
 
+def weeks_wanted(ctx: DeskContext, week: int, borrowers: int) -> list[int]:
+    """Which closed weeks to have: the recent ones and, unless the run allows too few calls, last year's."""
+    cfg, al = ctx.policy.get("statement") or {}, ctx.policy.get("allocation") or {}
+    back, trend, last = int(cfg.get("weeks_wanted", 12)), int(al.get("trend_weeks", 4)), last_week(ctx)
+    props = ((getattr(ctx.tools, "schemas", None) or {}).get("credit_read_statement") or {}).get("properties") or {}
+    earliest = min((p["minimum"] for p in props.values() if isinstance(p, dict) and isinstance(p.get("minimum"), int)), default=None)
+    most = ctx.extras.get("max_calls")
+    quarter = int((ctx.policy.get("quarter") or {}).get("weeks", 13))
+    extra = borrowers * (last // max(1, statement_weeks(ctx)) + 2)
+    if not cfg.get("last_year", True) or (most and most < quarter * (3 * borrowers + 5) + extra):
+        last = -999
+    return weeks_to_read(week, back, last, trend, earliest)
+
+
+def last_week(ctx: DeskContext) -> int:
+    """The week the book is valued."""
+    q = ctx.policy.get("quarter") or {}
+    return int(q.get("weeks", 13)) + int(q.get("weeks_after", 13))
+
+
 def _mean(xs: list[float]) -> float | None:
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
 
 
-def worked_back(series: list[dict], row: Any, week: int) -> list[dict]:
+def worked_back(series: list[dict], row: Any, week: int, interest_pct: float = 0.0) -> list[dict]:
     """What was owed at the close of each week, when the statement doesn't say: from what is owed today,
     suppliers still waiting included, back through each week's money out less money in."""
     if not series or row.drawn is None or any(r.get("drawn") is not None for r in series):
@@ -50,7 +72,7 @@ def worked_back(series: list[dict], row: Any, week: int) -> list[dict]:
             out.append(dict(r))
             continue
         out.append({**r, "drawn": round(owed, 1), "worked_out": True})
-        owed -= (r["out"] or 0.0) - (r["in"] or 0.0)
+        owed = (owed - (r["out"] or 0.0) + (r["in"] or 0.0)) / (1 + interest_pct / 100.0)
     return out[::-1]
 
 
@@ -82,7 +104,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     week_hint = state.get("week") or state["tick"].week
     pages_have = recall(ctx, "pages", "all")
     got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have,
-                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_wanted", 12)), span=statement_weeks(ctx),
+                    weeks_back=lambda wk, n: weeks_wanted(ctx, wk, n), span=statement_weeks(ctx),
                     accounts={k["id"]: {int(r["week"]): r for r in k["weeks"]} for k in search(ctx, "accounts", limit=1000)},
                     alone_from=read_apart_from(ctx.tools.says("read_statement")) if hasattr(ctx.tools, "says") else None,
                     on_shorter=lambda n: remember(ctx, "rules", "statement_weeks", {"weeks": n, "from": "refusal"}),
@@ -113,7 +135,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                               record_ids=[desk.record_id], source="desk", week=week))
         rec = got["records"].get(bid, {})
         st_id = f"statement:{bid}:w{week}"
-        series = worked_back(statement_series(rec.get("statement")), b, week)
+        series = worked_back(statement_series(rec.get("statement")), b, week,
+                             float((ctx.policy.get("quarter") or {}).get("interest_week_pct", 0)))
         if isinstance(rec.get("statement"), dict):
             rec["statement"] = {**rec["statement"], "weeks": series}        # what the judge and the chains see
         if series and not series[-1].get("worked_out") and series[-1]["drawn"] is not None:
@@ -124,7 +147,13 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if f_drawn is not None:
             facts.append(Fact(fact_id=f"{bid}:drawn:file", subject_id=bid, field="drawn", value=f_drawn,
                               record_ids=[f"file:{bid}"], source="file", week=week))
-        sigs.append(signals_for(bid, series, b.limit, b.drawn, st_id if series else desk.record_id))
+        recent = [r for r in series if r["week"] is None or r["week"] >= week - int((ctx.policy.get("statement") or {}).get("weeks_wanted", 12))]
+        s = signals_for(bid, recent, b.limit, b.drawn, st_id if series else desk.record_id)
+        if not closed(b) and b.drawn is not None:
+            s.need_path = need_path(series, b.drawn + b.waiting, week, last_week(ctx) - week + 1,
+                                    int((ctx.policy.get("allocation") or {}).get("trend_weeks", 4)),
+                                    float((ctx.policy.get("quarter") or {}).get("interest_week_pct", 0)))
+        sigs.append(s)
         visit = recall(ctx, "visits", bid)
         if visit and visit.get("week") == week - 1:
             ev = RawEvent(event_id=f"visit:{bid}:w{visit['week']}", kind="visit_note", subject_id=bid,

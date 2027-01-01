@@ -68,3 +68,10 @@ def test_what_a_tool_says_about_itself_is_kept():
                                              "inputSchema": {"properties": {"from_week": {"description": "At most six weeks."}}}}]
     tools.discover()
     assert most_weeks(tools.says("read_statement")) == 6
+
+
+def test_quarter_interest_and_supplier_rules_are_read():
+    found = from_handbook("The desk sets limits for ten weeks. The book is then left as it stands for another six weeks and valued. "
+                          "Interest is 0.5% a week on what is drawn. It first keeps its suppliers waiting, up to about a fifth of its opening limit.")
+    assert found == {("quarter", "weeks"): 10, ("quarter", "weeks_after"): 6, ("quarter", "interest_week_pct"): 0.5,
+                     ("allocation", "suppliers_wait_pct"): 20.0}

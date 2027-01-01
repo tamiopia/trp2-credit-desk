@@ -28,6 +28,8 @@ How to read the records:
   paid ("in: name") or was paid ("out: name"). Look for a payer that stopped or pays less, new cost lines, the same
   sums going in and out with one party, and money spent on something other than the business.
   "drawn" there is what was owed at that week's close; worked_out means code worked it back from the flows.
+- same_weeks_last_year is money in and out a year ago, by the week it compares with: it shows a season before it
+  comes. need_path in the signals is code's forecast of what the borrower will need, this week first.
 - Money in falling while drawn rises, a borrower at its limit, or new money paying old debt are
   signs of a business that can't recover (zombie lending). Don't feed it: hold or free unused
   headroom, ask for security, raise the outlook.

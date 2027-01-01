@@ -13,6 +13,8 @@ WORDS = {w: i for i, w in enumerate(
 ORDINALS = {w: i for i, w in enumerate("zeroth first second third fourth fifth sixth seventh eighth".split())}
 N = r"(\d+|" + "|".join(WORDS) + r")"
 TH = r"(\d+(?:st|nd|rd|th)|" + "|".join(ORDINALS) + r")"
+PART = r"(half|third|quarter|fifth|sixth|seventh|eighth|ninth|tenth|twelfth)"
+PARTS = {"half": 2, "third": 3, "quarter": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "twelfth": 12}
 PCT = r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent)"
 
 # (part of the policy, its key, the wordings that state it, the least and most that make sense)
@@ -23,7 +25,11 @@ HANDBOOK: list[tuple[str, str, list[str], float, float]] = [
     ("moves", "harsh_step_pct", [rf"more than {PCT} (?:under|below) the old limit"], 0, 50),
     ("officer", "visits_per_week", [rf"visits?\W+{N} (?:a|per|each|every) week", rf"{N} visits? (?:a|per|each|every) week"], 0, 50),
     ("allocation", "stops_after_weeks_over", [rf"after {N} weeks (?:running |in a row |straight )?over (?:the|its) limit"], 1, 52),
+    ("quarter", "weeks", [rf"sets? limits for {N} weeks"], 1, 60),
+    ("quarter", "weeks_after", [rf"(?:another|further) {N} weeks[^.]*valued", rf"valued {N} weeks (?:later|after)"], 0, 60),
+    ("quarter", "interest_week_pct", [rf"interest is {PCT} (?:a|per|each|every) week"], 0, 5),
 ]
+SUPPLIERS_WAIT = [rf"suppliers? waiting[^.]{{0,20}} (?:an?|one) {PART} of", rf"suppliers? waiting[^.]{{0,20}} {PCT} of"]
 OUTLOOK_WEEKS = r"(?:filed|file them|due)[^.]{0,40}weeks? ((?:\d+|,|and|\s)+)"
 
 
@@ -46,6 +52,11 @@ def from_handbook(text: str) -> dict[tuple[str, str], Any]:
             if v is not None and least <= v <= most:
                 found[(part, key)] = int(v) if v == int(v) else v
                 break
+    for w in SUPPLIERS_WAIT:
+        m = re.search(w, t)
+        if m:
+            found[("allocation", "suppliers_wait_pct")] = round(100 / PARTS[m.group(1)], 1) if m.group(1) in PARTS else float(m.group(1))
+            break
     m = re.search(OUTLOOK_WEEKS, t)
     weeks = [int(x) for x in re.findall(r"\d+", m.group(1))] if m else []
     if weeks and all(1 <= w <= 60 for w in weeks):
@@ -57,7 +68,7 @@ def learn(ctx: Any, handbook: str) -> dict[str, dict[str, Any]]:
     """Put the handbook's numbers over the fallbacks in this run's policy; says where each came from."""
     found = from_handbook(handbook)
     out: dict[str, dict[str, Any]] = {}
-    keys = [(p, k) for p, k, *_ in HANDBOOK] + [("outlook", "weeks")]
+    keys = [(p, k) for p, k, *_ in HANDBOOK] + [("allocation", "suppliers_wait_pct"), ("outlook", "weeks")]
     for part, key in keys:
         have = (ctx.policy.get(part) or {}).get(key)
         if (part, key) in found:

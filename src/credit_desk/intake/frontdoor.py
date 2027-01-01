@@ -131,6 +131,9 @@ class FrontDoor:
 
     def _make_runner(self, sess: dict) -> None:
         self.runner = self.desk_factory(sess["run_id"], sess.get("url"), sess.get("token"))
+        if sess.get("max_calls") and getattr(self.runner, "ctx", None):
+            self.runner.ctx.extras["max_calls"] = sess["max_calls"]
+            self.runner.runlog.step("budget", max_tool_calls=sess["max_calls"])
 
     # ----------------------------------------------------------------- contract
     def describe(self, args: dict | None = None) -> dict:
@@ -155,7 +158,8 @@ class FrontDoor:
             return first
         self.ready.clear()
         url, token = find_url_token(args)
-        self.session = {"run_id": rid, "url": url, "token": token}
+        calls = (args.get("budget") or {}).get("max_tool_calls") if isinstance(args.get("budget"), dict) else None
+        self.session = {"run_id": rid, "url": url, "token": token, "max_calls": calls if isinstance(calls, int) else None}
         # the token is kept only in the local data folder, never in runs/ or a log
         self.answers.put("session:current", self.session)
         self.killed = False

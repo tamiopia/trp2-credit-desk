@@ -13,6 +13,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from ..forecast import YEAR
 from ..memory.node import recall
 from ..risk import left, squeezed, stopped as is_stopped
 from ..schemas import CallCost, Judgment
@@ -82,6 +83,8 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
         "desk_row": row.model_dump(exclude={"extra"}) if row else None,
         "signals": sig.model_dump() if sig else None,
         "statement_last_weeks": series or "could not be read this week",
+        "same_weeks_last_year": [{"week": r["week"] + YEAR, "in": r["in"], "out": r["out"]} for r in
+                                 statement_series(rec.get("statement")) if week - 4 <= r["week"] + YEAR < week + 14],
         "file": _trim(rec.get("file"), most),
         "settled_disagreements": [d.model_dump() for d in state.get("discrepancies", []) if d.subject_id == bid],
         "limit_we_cut_recently_from": squeezed(row, ctx),

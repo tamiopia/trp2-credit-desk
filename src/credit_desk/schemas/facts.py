@@ -38,4 +38,5 @@ class Signals(BaseModel):
     headroom: float | None = None           # limit minus drawn
     use_pct: float | None = None            # drawn as % of limit
     peak_drawn: float | None = None         # the most drawn in the last 8 weeks, today included
+    need_path: list[float] = Field(default_factory=list)    # forecast need at the close of this week and the next ones
     record_ids: list[str] = Field(default_factory=list)

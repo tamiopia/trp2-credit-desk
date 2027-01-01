@@ -73,3 +73,38 @@ def test_a_borrower_with_plenty_of_unused_room_gets_no_raise(ctx):
     d = desk(("B01", 5000, 1200), ("B02", 5000, 4200), funds=20000)
     out = work(ctx, d, [judgment("B01", 6000, outlook=5), judgment("B02", 5600, outlook=5)])
     assert out["B01"].amount == 5000 and out["B02"].amount == 5600
+
+
+def forecast(ctx, d, js, paths):
+    from credit_desk.schemas import Signals
+    out = node({"desk": d, "week": d.week, "judgments": js, "signals": [Signals(subject_id=b, need_path=p) for b, p in paths.items()]}, ctx)
+    return {a.subject_id: a for a in out["allocations"]}
+
+
+def test_a_healthy_borrower_is_raised_before_its_forecast_need_bites(ctx):
+    d = desk(("B01", 5000, 4300), ("B02", 5000, 2000), funds=12000)
+    out = forecast(ctx, d, [judgment("B01", 5000, 5), judgment("B02", 5000, 5)], {"B01": [4600, 5100, 5300], "B02": [2000] * 3})
+    assert out["B01"].amount == 5830 and "forecast" in out["B01"].note and out["B02"].amount == 5000
+
+
+def test_room_is_freed_before_the_desk_goes_over_its_funds(ctx):
+    d, js = rows(("B01", 5000, 5600, 1, 500, 90), ("B02", 6000, 2000, 0, 0, 5), funds=11700)
+    out = forecast(ctx, d, js, {"B01": [6900, 7600, 8200], "B02": [2000] * 3})
+    assert out["B02"].amount == 5300                # B01 will have drawn 6400 next week, 500 of it left waiting
+
+
+def test_an_urgent_need_takes_other_healthy_ones_spare_buffer_and_a_later_one_doesnt(ctx):
+    for path, b02 in (([5200, 5400, 5500], 3300), ([4900, 4950, 5600], 3750)):
+        d = desk(("B01", 5000, 4900), ("B02", 3750, 3000), funds=8750)
+        out = forecast(ctx, d, [judgment("B01", 5000, 5), judgment("B02", 3750, 5)], {"B01": path, "B02": [3000] * 3})
+        assert out["B02"].amount == b02 and out["B01"].amount == 8750 - b02
+
+
+def test_a_desk_over_its_funds_takes_back_spare_buffer_but_never_forecast_need(ctx):
+    from credit_desk.schemas import Signals
+
+    d, js = rows(("B01", 7000, 5200, 0, 0, 5), ("B02", 6700, 7400, 5, 0, 95), funds=14000)
+    sig = [Signals(subject_id="B01", peak_drawn=6500, need_path=[5200] * 3), Signals(subject_id="B02", need_path=[7400] * 3)]
+    assert work(ctx, d, js, signals=sig)["B01"].amount == 6600             # only what is over: 400
+    d.funds = 12000
+    assert work(ctx, d, js, signals=sig)["B01"].amount == 5720             # never under its forecast need and a tenth

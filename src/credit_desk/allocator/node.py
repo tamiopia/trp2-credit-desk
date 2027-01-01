@@ -8,8 +8,14 @@ room can be freed. When money is short, in this order:
      money and other weak borrowers' room, never from healthy ones
   4. unused room of healthy borrowers, but never below their floor: the most they drew lately plus
      a buffer
-  5. room given back to borrowers that are short because we cut their limit
-If that isn't enough the desk stays over its funds, which only stops raises. Help comes as soon as a
+  5. only when a healthy borrower has to be raised now, or the desk is already over its funds, and
+     funds are still short: healthy ones' buffer over what they are forecast to need, but never to
+     raise a borrower riskier than they are
+  6. room given back to borrowers that are short because we cut their limit, and raises for a need
+     forecast in the coming weeks
+Being over its funds stops every raise, and borrowers near their limit then run over it, so room is
+counted as it will be funds_weeks_ahead from now, when those running over their limit have drawn more.
+A healthy borrower forecast to need more than its limit is raised before it gets there. Help comes as soon as a
 borrower is over its limit or keeps suppliers waiting, since weeks over the limit end in a stop; a
 borrower whose outlook is past support_below_outlook_pct is let go instead.
 The reserve is kept out of raises. It is never a reason to cut anyone.
@@ -41,6 +47,17 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     outlook = {b: js[b].outlook_pct if b in js else 50.0 for b in rows}
     stand = {b: standing(r, outlook[b], ctx) for b, r in rows.items()}
 
+    ahead = int(cfg.get("need_weeks_ahead", 3))
+    path = {b: list(sig[b].need_path) if b in sig else [] for b in rows}
+    top = {b: max([drawn[b], *path[b][:ahead]]) for b in rows}                              # the most it will need
+    grace = {b: ((recall(ctx, "first_limit", b) or {}).get("limit") or old[b]) * pct("suppliers_wait_pct", 10) for b in rows}
+    soon = {b: 0.0 if closed(r) else max([0.0, *(p - grace[b] for p in path[b][:int(cfg.get("funds_weeks_ahead", 1))])])
+            for b, r in rows.items()}                       # what it will have drawn whatever its limit, suppliers waiting first
+
+    def needed(b: str) -> float:
+        """What a healthy borrower can't do without: its forecast need and a little more. Never a raise."""
+        return min(old[b], top[b] * (1 + pct("need_buffer_pct", 10))) if path[b] else floor(b)
+
     def floor(b: str) -> float:
         """The least this borrower is left with. A floor is never a raise."""
         if stand[b] == "closed":
@@ -50,7 +67,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         else:
             first = (recall(ctx, "first_limit", b) or {}).get("limit") or old[b]
             peak = max(drawn[b], (sig[b].peak_drawn or 0.0) if b in sig else 0.0)
-            keep = peak + max(peak * pct("healthy_buffer_pct", 25), first * pct("healthy_opening_pct", 15))
+            keep = max(peak + max(peak * pct("healthy_buffer_pct", 25), first * pct("healthy_opening_pct", 15)),
+                       top[b] * (1 + pct("need_buffer_pct", 10)))
         return min(old[b], max(keep, 0.0))
 
     plan: dict[str, float] = {}
@@ -62,6 +80,10 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if want > old[b] and drawn[b] < old[b] * pct("growth_use_pct", 80):
             want = old[b]                                   # it has room it doesn't use: more would only lock up funds
         plan[b] = old[b] if stand[b] == "closed" else max(want, floor(b)) if want < old[b] else want
+    short = {b: min(top[b] * (1 + pct("need_buffer_pct", 10)), old[b] * (1 + step)) for b in rows
+             if stand[b] == "healthy" and path[b] and top[b] > old[b] * 0.97}               # real needs, before they bite
+    for b, want in short.items():
+        plan[b] = max(plan[b], want)
     give_back = {b: w for b, r in rows.items() if (w := squeezed(r, ctx)) and (r.waiting or drawn[b] >= 0.9 * old[b])}
     for b, before in give_back.items():                     # we cut it and now it is short: back towards what it had
         plan[b] = max(plan[b], min(before, old[b] * (1 + step)))
@@ -70,7 +92,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if stand[b] != "weak" or not (r.weeks_over or r.waiting) or outlook[b] >= float(cfg.get("support_below_outlook_pct", 85)):
             continue
         first = (recall(ctx, "first_limit", b) or {}).get("limit") or old[b]
-        want = min((drawn[b] + (r.waiting or 0)) * (1 + pct("weak_buffer_pct", 5)), old[b] * (1 + step),
+        want = min(max([drawn[b] + (r.waiting or 0), *path[b][:1]]) * (1 + pct("weak_buffer_pct", 5)), old[b] * (1 + step),
                    max(old[b], first * (1 + pct("support_most_pct", 25))))
         if want > max(plan[b], old[b]) + 0.5:
             support[b] = plan[b] = want
@@ -79,10 +101,14 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     def total() -> float:
         return sum(drawn[b] if closed(rows[b]) else max(v, drawn[b]) for b, v in plan.items())
 
-    def take(b: str, down_to: float, over: float) -> float:
-        cut = min(max(0.0, max(plan[b], drawn[b]) - max(down_to, drawn[b])), over)
-        plan[b] -= cut
-        return cut
+    def coming() -> float:
+        """Funds in use a few weeks on, if nothing else is done."""
+        return sum(drawn[b] if closed(rows[b]) else max(v, drawn[b], soon[b]) for b, v in plan.items())
+
+    def take(b: str, down_to: float, over: float, used: dict[str, float]) -> None:
+        """Lower a limit by what that really frees: nothing under what is, or soon will be, drawn."""
+        least = max(down_to, drawn[b], used[b])
+        plan[b] -= min(max(0.0, plan[b] - least), over)
 
     def raises() -> bool:
         return any(plan[b] > old[b] for b in plan)
@@ -92,23 +118,36 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     healthy = [b for b in by_risk if stand[b] == "healthy"]
     for b in weak:                                          # 1. the riskiest borrowers' unused room
         if b not in support:
-            take(b, floor(b), max(0.0, total() - (budget if raises() else funds)))
+            take(b, floor(b), max(0.0, coming() - (budget if raises() else funds)), soon)
     for b in by_risk:                                       # 2. growth
-        if plan[b] > old[b] and b not in support and b not in give_back:
-            take(b, old[b], max(0.0, total() - budget))
+        if plan[b] > old[b] and b not in support and b not in give_back and b not in short:
+            take(b, old[b], max(0.0, coming() - budget), soon)
     for b in sorted(support, key=lambda b: -outlook[b]):    # 3. help for weak ones: never out of healthy ones' room
-        take(b, old[b], max(0.0, total() - funds))
+        take(b, old[b], max(0.0, coming() - funds), soon)
+    at_once = {*give_back, *(b for b in short if max(path[b][:2]) > old[b])}       # the limit bites this week or next
+    for b in sorted(set(short) - at_once, key=lambda b: -outlook[b]):              # the others can wait for free money
+        take(b, old[b], max(0.0, coming() - funds), soon)
     for b in healthy:                                       # 4. healthy borrowers, down to their floor
-        if b not in give_back:
-            take(b, floor(b), max(0.0, total() - funds))
-    for b in sorted(give_back, key=lambda b: -outlook[b]):  # 5. room we owe back
-        take(b, old[b], max(0.0, total() - funds))
+        if b not in give_back and b not in short:
+            take(b, floor(b), max(0.0, coming() - funds), soon)
+    def no_raises() -> float:
+        return sum(drawn[b] if closed(rows[b]) else max(min(v, old[b]), drawn[b]) for b, v in plan.items())
+
+    for b in healthy:                                       # 5. spare buffer over the forecast need goes...
+        if b not in give_back and b not in short:
+            pays = any(outlook[n] <= outlook[b] for n in at_once)       # ...to a borrower as sound, or to get back under funds
+            take(b, needed(b), max(0.0, (total() if pays else no_raises()) - funds), drawn)
+    for bs in (support, {*give_back, *short}):              # 6. what has to fit today: real needs are trimmed last
+        for b in sorted(bs, key=lambda b: -outlook[b]):
+            take(b, old[b], max(0.0, total() - funds), drawn)
     if total() > funds + 0.5:                               # over funds the desk can't raise anyone
         plan = {b: min(v, old[b]) for b, v in plan.items()}
     notes = {}
     for b in plan:
         if plan[b] > old[b] + 0.5 and b in give_back:
             notes[b] = "room we cut earlier goes back: the business is healthy and short of its limit"
+        elif plan[b] > old[b] + 0.5 and b in short:
+            notes[b] = f"forecast to need up to {top[b]:.0f} in the next {ahead} weeks"
         elif plan[b] > old[b] + 0.5 and b in support:
             notes[b] = (f"carried one step: {rows[b].weeks_over} weeks over the limit and {rows[b].waiting:.0f} owed to suppliers, "
                         f"with a {outlook[b]:.0f}% chance of stopping")
@@ -122,6 +161,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
            for i, b in enumerate(ranked)]
     if ctx.runlog:
         ctx.runlog.write_week(state.get("week", 0), "allocator.json",
-                              {"funds": funds, "budget": budget, "in_use_after": total(), "standing": stand,
+                              {"funds": funds, "budget": budget, "in_use_after": total(), "in_use_soon": coming(), "need": top, "standing": stand,
                                "allocations": [a.model_dump() for a in out]})
     return {"allocations": out}
