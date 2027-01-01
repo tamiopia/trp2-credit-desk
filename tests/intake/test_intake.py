@@ -187,3 +187,33 @@ def test_a_week_queued_by_the_run_before_is_not_worked_in_the_new_run(tmp_path: 
     session("r2")
     time.sleep(1)
     assert desks["r1"].worked == [1] and desks["r2"].worked == []
+
+
+def test_a_week_that_arrives_while_the_session_is_being_made_is_worked(tmp_path: Path):
+    """Practice run 01a2d239: week 1 came 0.27 s after start_session and was answered "handled, no session"."""
+    import threading
+
+    desks = []
+
+    def slow(rid, url, tok):
+        time.sleep(0.4)
+        desks.append(SlowDesk(0))
+        return desks[-1]
+    fd = FrontDoor(tmp_path, desk_factory=slow)
+    session = {"run_id": "r", "world": {"mcp_url": "https://x", "operator_token": "t"}}
+    t = threading.Timer(0.2, fd.call, ("start_session", session))       # the week even arrives first
+    t.start()
+    a = fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}, "_deadline_wall_ms": (time.time() + 60) * 1000})
+    t.join()
+    assert a["status"] == "handled" and desks[0].worked == [1]
+
+
+def test_a_week_nobody_worked_is_not_handled_and_a_repeat_works_it(tmp_path: Path, monkeypatch):
+    desk = SlowDesk(0)
+    fd = _door(tmp_path, desk)
+    monkeypatch.setattr(desk, "work", lambda tick: 1 / 0)
+    msg = {"event_id": "W01", "payload": {"week": 1}}
+    a = fd.call("deliver", msg)
+    assert a["status"] == "deferred" and a["summary"].startswith("error")
+    monkeypatch.undo()
+    assert fd.call("deliver", msg)["status"] == "handled" and desk.worked == [1]

@@ -27,6 +27,7 @@ tracing:
 
 deliver:
   wait_s: 40                    # how long an answer waits for the week when the message has no deadline
+  session_wait_s: 10            # a week that arrives before the session is ready waits this long for it
   reply_margin_s: 15            # with a deadline: answer this long before it, so the reply still arrives
 
 tools:

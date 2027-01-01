@@ -103,10 +103,12 @@ class FrontDoor:
         self.done: dict[str, dict] = {}
         self.busy = False
         self.killed = False
+        self.ready = threading.Event()        # a session is made and not stopped
         self.locks = {t: threading.Lock() for t in ("start_session", "deliver", "stop")}
         threading.Thread(target=self._worker, daemon=True).start()
         if self.session.get("run_id") and desk_factory:      # a restart: pick the run back up
             self._make_runner(self.session)
+            self.ready.set()
 
     # ----------------------------------------------------------------- worker
     def _worker(self) -> None:
@@ -114,16 +116,16 @@ class FrontDoor:
             rid, tick = self.q.get()
             self.busy = True
             while not self.q.empty():
-                self.done[f"{rid}:{tick.tick_id}"] = {"summary": "not worked: a newer week arrived first"}
+                self.done[f"{rid}:{tick.tick_id}"] = {"summary": "not worked: a newer week arrived first", "worked": False}
                 log_skip = getattr(getattr(self.runner, "runlog", None), "step", None)
                 if log_skip:
                     log_skip("tick_superseded", tick_id=tick.tick_id, week=tick.week)
                 rid, tick = self.q.get()
             try:
                 live = self.runner and not self.killed and rid == self.session.get("run_id")
-                res = self.runner.work(tick) if live else {"summary": "no session"}
+                res = self.runner.work(tick) if live else {"summary": "not worked: no session", "worked": False}
             except Exception as e:  # always finish the item; the error is in the answer and the run log
-                res = {"summary": f"error: {str(e)[:200]}"}
+                res = {"summary": f"error: {str(e)[:200]}", "worked": False}
             self.done[f"{rid}:{tick.tick_id}"] = res
             self.busy = False
 
@@ -151,6 +153,7 @@ class FrontDoor:
         first = self.answers.get(f"start:{rid}")
         if first:
             return first
+        self.ready.clear()
         url, token = find_url_token(args)
         self.session = {"run_id": rid, "url": url, "token": token}
         # the token is kept only in the local data folder, never in runs/ or a log
@@ -160,13 +163,31 @@ class FrontDoor:
             try:
                 self._make_runner(self.session)
                 threading.Thread(target=self.runner.open, daemon=True).start()
+                self.ready.set()
             except Exception as e:      # still answer: the run's log shows why nothing is worked
                 self.runner = None
                 return self.answers.put(f"start:{rid}", {"accepted": True, "message": f"session {rid} accepted; desk not opened: {str(e)[:120]}"})
         return self.answers.put(f"start:{rid}", {"accepted": True, "message": f"session {rid} accepted; opening the desk"})
 
+    def _wait_for_session(self, deadline_ms: float) -> None:
+        """A run's first week can arrive while start_session is still at work, or just before it."""
+        from ..settings import load_settings
+
+        cfg = load_settings().get("deliver") or {}
+        end = time.time() + float(cfg.get("session_wait_s", 10))
+        if deadline_ms:
+            end = min(end, deadline_ms / 1000.0 - float(cfg.get("reply_margin_s", 15)) - 0.5)
+        said = False
+        while not self.ready.is_set() and time.time() < end:
+            if not said:
+                log("deliver: waiting for the session to start")
+                said = True
+            self.ready.wait(0.1)
+
     def deliver(self, args: dict) -> dict:
         tick = tick_from(args)
+        dl = float(args.get("_deadline_wall_ms") or 0)
+        self._wait_for_session(dl)
         rid = str(self.session.get("run_id") or "")
         key = f"{rid}:{tick.tick_id}"
         first = self.answers.get(f"deliver:{key}")
@@ -182,14 +203,18 @@ class FrontDoor:
             wait = float(os.environ.get("CREDIT_DESK_DELIVER_WAIT_S") or cfg.get("wait_s", 40))
         except ValueError:
             wait = 40.0
-        dl = float(args.get("_deadline_wall_ms") or 0)
         if dl:
             wait = max(0.5, dl / 1000.0 - time.time() - float(cfg.get("reply_margin_s", 15)))
         t0 = time.time()
         while time.time() - t0 < wait and key not in self.done:
             time.sleep(0.1)
         if key in self.done:
-            ans = {"event_id": tick.tick_id, "status": "handled", "summary": str(self.done[key].get("summary", ""))[:300]}
+            res = self.done[key]
+            summary = str(res.get("summary", ""))[:300]
+            if res.get("worked") is False:      # never "handled" for a week nobody worked; not stored, so a repeat works it
+                self.done.pop(key, None)
+                return {"event_id": tick.tick_id, "status": "deferred", "summary": summary}
+            ans = {"event_id": tick.tick_id, "status": "handled", "summary": summary}
         else:
             ans = {"event_id": tick.tick_id, "status": "deferred", "summary": "still working on the week; kept"}
         return self.answers.put(f"deliver:{key}", ans)
@@ -206,6 +231,7 @@ class FrontDoor:
             log(f"stop {sid}: answered from store")
             return first
         self.killed = True
+        self.ready.clear()
         if self.runner and hasattr(self.runner, "close"):
             self.runner.close()
         ans = {"stopped": True, "open_actions": self.q.qsize()}
