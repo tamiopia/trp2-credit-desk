@@ -464,6 +464,24 @@ def over_funds_from_start(runs: Path) -> tuple[RuleDesk, list[Check]]:
                ("book", True, str(v["book"]))]
 
 
+def after_the_freeze(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Limits stay as they are after the last week: a season seen only last year and a steady grower need room set before it."""
+    book = {"S1": B(4500, 3600, season(450, 16, 21), yearly=True, worth=3500), "G1": B(5000, 3800, climb(150, 5, 20), worth=3500),
+            "H1": B(6000, 2600, flat), "H2": B(5500, 3000, flat), "F1": B(6000, 5300, climb(200, 0, 6), worth=800, note="Late 25 days. Loss. Orders falling.")}
+    d = RuleDesk(book, 28500)
+    weeks = play(d, ScriptedJudge(), runs, "after_the_freeze")
+    good, last = ["S1", "G1", "H1", "H2"], weeks[-1]["after"]
+    most = {i: max(sum(x["change"](w) for w in range(WEEKS, WEEKS + k)) for k in range(WEEKS + 1)) + x["need"] for i, x in book.items()}
+    tight = [f"{i} limit {last[i]:.0f}, will need {most[i]:.0f}" for i in good if last[i] < most[i]]
+    starved, over, v = cut_below_need(weeks, good), [w["week"] for w in weeks if w["free"] < -1], d.value()
+    return d, [("every sound borrower has room for what it needs up to the valuation", not tight, "; ".join(tight) or "all"),
+               ("no sound borrower stops or leaves", not set(good) & set(v["stopped"] + v["left"]), f"stopped {v['stopped']}, left {v['left']}"),
+               ("no healthy borrower is cut to what it has drawn", not starved, ", ".join(starved[:6]) or "none"),
+               ("the desk ends inside its funds", not [w for w in over if w > 1], f"over at the end of weeks {over}"),
+               ("the failing one gets no more room before the freeze", last["F1"] <= weeks[8]["after"]["F1"] + 1, f"{weeks[8]['after']['F1']:.0f} to {last['F1']:.0f}"),
+               ("book", True, str(v["book"]))]
+
+
 def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
     """A run starts on a desk that was stopped, and week 1 arrives while the session is still being made."""
     import threading
@@ -507,7 +525,7 @@ def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
 
 
 SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
-                                    statement_window, another_banks_rules, books_still_opening, over_funds_from_start, message_right_after_start)}
+                                    statement_window, another_banks_rules, books_still_opening, over_funds_from_start, after_the_freeze, message_right_after_start)}
 
 
 def main(argv: list[str] | None = None) -> int:

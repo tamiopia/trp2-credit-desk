@@ -11,9 +11,9 @@ def test_last_years_season_is_seen_before_it_comes():
     assert path[:4] == [1000] * 4 and path[6] == 1900 and max(path) == 1900       # weeks 8 to 10
 
 
-def test_a_new_pace_is_carried_on_for_a_few_weeks_only_and_interest_is_added():
+def test_a_new_pace_is_carried_on_and_fades_and_interest_is_added():
     series = [line(w, 200 if w >= 0 else 0) for w in range(-8, 4)]
-    assert need_path(series, 1000, 4, 6) == [1200, 1400, 1600, 1800, 1800, 1800]
+    assert need_path(series, 1000, 4, 6) == [1200, 1400, 1600, 1800, 1900, 2000]
     assert need_path([line(w, 0) for w in range(0, 4)], 1000, 4, 2, interest_pct=1) == [1010, 1020.1]
 
 

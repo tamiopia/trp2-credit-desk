@@ -108,3 +108,23 @@ def test_a_desk_over_its_funds_takes_back_spare_buffer_but_never_forecast_need(c
     assert work(ctx, d, js, signals=sig)["B01"].amount == 6600             # only what is over: 400
     d.funds = 12000
     assert work(ctx, d, js, signals=sig)["B01"].amount == 5720             # never under its forecast need and a tenth
+
+
+def test_before_the_freeze_limits_follow_the_need_up_to_the_valuation(ctx):
+    last = int(ctx.policy["quarter"]["weeks"])
+    late = [3000] * 8 + [5500] * 6                          # a season that comes after limits freeze
+    for week, want in ((last - 6, 5000), (last - 3, 5000), (last - 1, 6000), (last, 6000)):     # early enough to get there in steps of a fifth
+        d = desk(("B01", 5000, 3000), ("B02", 6000, 2500), funds=11000)
+        d.week = week
+        out = forecast(ctx, d, [judgment("B01", 5000, 5), judgment("B02", 6000, 5)], {"B01": late, "B02": [2500] * 14})
+        assert out["B01"].amount == want, week
+        assert out["B02"].amount >= 2750 and out["B01"].amount + out["B02"].amount <= 11000
+
+
+def test_in_the_last_week_free_money_becomes_room_for_sound_borrowers_only(ctx):
+    d, js = rows(("B01", 5000, 4000, 0, 0, 5), ("B02", 5000, 4000, 2, 300, 90), funds=12000)
+    last = int(ctx.policy["quarter"]["weeks"])
+    for week, want in ((last - 1, 5000), (last, 6000)):
+        d.week = week
+        out = forecast(ctx, d, js, {"B01": [4000] * 14, "B02": [4300] * 14})
+        assert out["B01"].amount == want and out["B02"].amount <= 5000

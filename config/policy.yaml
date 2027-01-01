@@ -15,6 +15,7 @@ allocation:                   # who gives way when money is short: the riskiest 
   support_most_pct: 25        # ...up to this much over its first limit in all
   stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
   need_weeks_ahead: 3         # limits are set for the most a borrower is forecast to need in this many weeks...
+  freeze_lead_weeks: 4        # this many weeks before limits freeze, they are set for the need up to the valuation
   need_buffer_pct: 10         # ...plus this; when funds stay short even healthy borrowers keep no more than that
   funds_weeks_ahead: 1        # room is freed early enough to be inside the desk's funds this many weeks on
   suppliers_wait_pct: 10      # (run) share of its first limit a borrower can owe suppliers before it runs over the limit

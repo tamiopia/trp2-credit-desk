@@ -13,6 +13,8 @@ room can be freed. When money is short, in this order:
      raise a borrower riskier than they are
   6. room given back to borrowers that are short because we cut their limit, and raises for a need
      forecast in the coming weeks
+In the last weeks before limits freeze, needs are counted up to the valuation, since no limit can be
+raised after that, and money still free in the very last week goes to sound borrowers as spare room.
 Being over its funds stops every raise, and borrowers near their limit then run over it, so room is
 counted as it will be funds_weeks_ahead from now, when those running over their limit have drawn more.
 A healthy borrower forecast to need more than its limit is raised before it gets there. Help comes as soon as a
@@ -48,7 +50,10 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     stand = {b: standing(r, outlook[b], ctx) for b, r in rows.items()}
 
     ahead = int(cfg.get("need_weeks_ahead", 3))
+    raises_left = int((ctx.policy.get("quarter") or {}).get("weeks", 13)) - int(state.get("week") or 0)   # weeks after this one in which limits can move
+    freeze = raises_left < int(cfg.get("freeze_lead_weeks", 4))
     path = {b: list(sig[b].need_path) if b in sig else [] for b in rows}
+    ahead = max([ahead, *map(len, path.values())]) if freeze else ahead
     top = {b: max([drawn[b], *path[b][:ahead]]) for b in rows}                              # the most it will need
     grace = {b: ((recall(ctx, "first_limit", b) or {}).get("limit") or old[b]) * pct("suppliers_wait_pct", 10) for b in rows}
     soon = {b: 0.0 if closed(r) else max([0.0, *(p - grace[b] for p in path[b][:int(cfg.get("funds_weeks_ahead", 1))])])
@@ -124,7 +129,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
             take(b, old[b], max(0.0, coming() - budget), soon)
     for b in sorted(support, key=lambda b: -outlook[b]):    # 3. help for weak ones: never out of healthy ones' room
         take(b, old[b], max(0.0, coming() - funds), soon)
-    at_once = {*give_back, *(b for b in short if max(path[b][:2]) > old[b])}       # the limit bites this week or next
+    at_once = {*give_back, *(b for b in short if max(path[b][:2]) > old[b]         # the limit bites this week or next...
+                             or (freeze and top[b] > old[b] * (1 + step) ** max(0, raises_left - 1)))}  # ...or may not be reached later, with a week in hand
     for b in sorted(set(short) - at_once, key=lambda b: -outlook[b]):              # the others can wait for free money
         take(b, old[b], max(0.0, coming() - funds), soon)
     for b in healthy:                                       # 4. healthy borrowers, down to their floor
@@ -140,6 +146,12 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     for bs in (support, {*give_back, *short}):              # 6. what has to fit today: real needs are trimmed last
         for b in sorted(bs, key=lambda b: -outlook[b]):
             take(b, old[b], max(0.0, total() - funds), drawn)
+    spare = funds - total()
+    if raises_left <= 0 and spare > 0:                      # 7. the last week: idle money is worth nothing after it
+        sound = [b for b in healthy if top[b] > 0]
+        share = spare / max(1.0, sum(top[b] for b in sound))
+        for b in sound:
+            plan[b] += max(0.0, min(top[b] * share, max(old[b], drawn[b]) * (1 + step) - plan[b]))
     if total() > funds + 0.5:                               # over funds the desk can't raise anyone
         plan = {b: min(v, old[b]) for b, v in plan.items()}
     notes = {}
@@ -151,6 +163,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         elif plan[b] > old[b] + 0.5 and b in support:
             notes[b] = (f"carried one step: {rows[b].weeks_over} weeks over the limit and {rows[b].waiting:.0f} owed to suppliers, "
                         f"with a {outlook[b]:.0f}% chance of stopping")
+        elif plan[b] > wanted[b] + 0.5:
+            notes[b] = "limits stay as they are from now to the valuation: free funds left as room"
         elif plan[b] < old[b] - 0.5 and plan[b] < wanted[b] - 0.5:
             notes[b] = f"unused room freed: funds are short and this borrower is {stand[b]}"
         elif plan[b] < wanted[b] - 0.5:

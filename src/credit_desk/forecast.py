@@ -1,8 +1,8 @@
 """What each borrower will need to borrow in the coming weeks, worked out in code from its statement.
 
 Need is what it owes plus what its suppliers wait for. Each coming week adds money out less money in
-of the same week a year ago (its season), plus, for a few weeks, how much faster it borrows now than
-it did then, plus interest. Without last year's weeks only the recent pace is carried on. It is a
+of the same week a year ago (its season), plus how much faster it borrows now than it did then, fading
+after a few weeks, plus interest. Without last year's weeks only the recent pace is carried on. It is a
 plain projection: the judge still decides whether the business will live.
 """
 from __future__ import annotations
@@ -14,7 +14,8 @@ YEAR = 52
 
 def need_path(series: list[dict[str, Any]], need: float | None, week: int, ahead: int, trend_weeks: int = 4,
               interest_pct: float = 0.0) -> list[float]:
-    """Need at the close of this week and each of the next ones, `ahead` in all. Empty when too little is known."""
+    """Need at the close of this week and each of the next ones, `ahead` in all. Empty when too little is known.
+    The recent pace holds for trend_weeks and halves every trend_weeks after that."""
     net = {int(r["week"]): (r.get("out") or 0.0) - (r.get("in") or 0.0) for r in series
            if r.get("week") is not None and (r.get("in") is not None or r.get("out") is not None)}
     recent = [w for w in range(week - trend_weeks, week) if w in net]
@@ -24,7 +25,7 @@ def need_path(series: list[dict[str, Any]], need: float | None, week: int, ahead
     faster = max(0.0, sum(net[w] for w in recent) / len(recent) - (sum(then) / len(then) if then else 0.0))
     out, now = [], float(need)
     for i in range(max(0, ahead)):
-        now = now + max(now, 0.0) * interest_pct / 100.0 + net.get(week + i - YEAR, 0.0) + (faster if i < trend_weeks else 0.0)
+        now = now + max(now, 0.0) * interest_pct / 100.0 + net.get(week + i - YEAR, 0.0) + faster * 0.5 ** (i // max(1, trend_weeks))
         out.append(round(now, 1))
     return out
 

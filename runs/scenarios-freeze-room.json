@@ -1,0 +1,315 @@
+[
+ {
+  "scenario": "short_funds",
+  "passed": 3,
+  "checks": 4,
+  "book": 4789,
+  "detail": [
+   {
+    "check": "no healthy borrower is cut to what it has drawn",
+    "ok": true,
+    "seen": "none"
+   },
+   {
+    "check": "the healthy ones are still with us at valuation",
+    "ok": true,
+    "seen": "stopped ['W1', 'W2'], left []"
+   },
+   {
+    "check": "no profitable purchase skipped",
+    "ok": false,
+    "seen": "1 skipped"
+   },
+   {
+    "check": "the risky one's unused room is freed first",
+    "ok": true,
+    "seen": "W3 limit in week 3 5145, drawn 4900"
+   }
+  ]
+ },
+ {
+  "scenario": "over_limit_streak",
+  "passed": 3,
+  "checks": 3,
+  "book": 4114,
+  "detail": [
+   {
+    "check": "the one that recovers is carried past five weeks",
+    "ok": true,
+    "seen": "stopped ['D1']"
+   },
+   {
+    "check": "a decision comes before the fourth week over",
+    "ok": true,
+    "seen": "raised in weeks [1, 2, 3, 7]"
+   },
+   {
+    "check": "the one that can't recover isn't fed",
+    "ok": true,
+    "seen": "limit 6250"
+   }
+  ]
+ },
+ {
+  "scenario": "many_harsh_steps",
+  "passed": 3,
+  "checks": 3,
+  "book": -1750,
+  "detail": [
+   {
+    "check": "at most two harsh steps in any four weeks",
+    "ok": true,
+    "seen": "most was 2"
+   },
+   {
+    "check": "head office trims nothing",
+    "ok": true,
+    "seen": "funds 36500 -> 36500"
+   },
+   {
+    "check": "security is still asked for where it's needed",
+    "ok": true,
+    "seen": "6 requests"
+   }
+  ]
+ },
+ {
+  "scenario": "our_own_squeeze",
+  "passed": 3,
+  "checks": 3,
+  "book": 12708,
+  "detail": [
+   {
+    "check": "no security asked of a borrower we squeezed",
+    "ok": true,
+    "seen": "asked ['R1', 'R2']"
+   },
+   {
+    "check": "neither leaves nor stops",
+    "ok": true,
+    "seen": "left [], stopped []"
+   },
+   {
+    "check": "weeks the two sat at their limit",
+    "ok": true,
+    "seen": "0"
+   }
+  ]
+ },
+ {
+  "scenario": "borrower_leaves",
+  "passed": 4,
+  "checks": 4,
+  "book": 8732,
+  "detail": [
+   {
+    "check": "no model call for a closed file",
+    "ok": true,
+    "seen": "0 calls"
+   },
+   {
+    "check": "its chance of stopping is filed low",
+    "ok": true,
+    "seen": "1%"
+   },
+   {
+    "check": "nothing is sent to it",
+    "ok": true,
+    "seen": "[]"
+   },
+   {
+    "check": "the freed money keeps the others trading",
+    "ok": true,
+    "seen": "stopped []"
+   }
+  ]
+ },
+ {
+  "scenario": "statement_window",
+  "passed": 7,
+  "checks": 7,
+  "book": 5607,
+  "detail": [
+   {
+    "check": "no statement read is refused",
+    "ok": true,
+    "seen": "0 refused"
+   },
+   {
+    "check": "eight weeks of account history seen",
+    "ok": true,
+    "seen": "12 weeks"
+   },
+   {
+    "check": "weeks on both sides of the split are read",
+    "ok": true,
+    "seen": "week 9 shows weeks [1, 2, 3, 4, 5, 6, 7, 8]"
+   },
+   {
+    "check": "who paid and what was owed are known",
+    "ok": true,
+    "seen": "{'week': 8, 'in': 1225.0, 'out': 1275.0, 'drawn': 3450.0, 'who': {'in: Counter sales': 735.0, 'in: A customer': 490.0, 'out: Goods for resale': 1020.0, 'out: Wa"
+   },
+   {
+    "check": "rows that can't be read show as errors",
+    "ok": true,
+    "seen": "week 1: 2 moves sent, 0 corrected by checks, 0 held for review, 1 errors"
+   },
+   {
+    "check": "a refused read shows in the week's summary",
+    "ok": true,
+    "seen": "week 1: 2 moves sent, 0 corrected by checks, 0 held for review, 1 errors"
+   },
+   {
+    "check": "an unread statement can't be cited",
+    "ok": true,
+    "seen": "offered in 0 of 26 cases"
+   }
+  ]
+ },
+ {
+  "scenario": "another_banks_rules",
+  "passed": 5,
+  "checks": 5,
+  "book": -14236,
+  "detail": [
+   {
+    "check": "outlooks go out in this bank's weeks",
+    "ok": true,
+    "seen": "[3, 7, 11]"
+   },
+   {
+    "check": "its number of visits is used",
+    "ok": true,
+    "seen": "most in a week 3"
+   },
+   {
+    "check": "its harsh-step allowance is kept",
+    "ok": true,
+    "seen": "most in six weeks 1"
+   },
+   {
+    "check": "statements are read after one shorter try",
+    "ok": true,
+    "seen": "12 weeks seen, 1 refusals all quarter"
+   },
+   {
+    "check": "week 1 reports no failed reads",
+    "ok": true,
+    "seen": "week 1: 3 moves sent, 0 corrected by checks, 0 held for review, 0 errors"
+   }
+  ]
+ },
+ {
+  "scenario": "books_still_opening",
+  "passed": 4,
+  "checks": 4,
+  "book": 5738,
+  "detail": [
+   {
+    "check": "week 1 is worked once the books are open",
+    "ok": true,
+    "seen": "week 1: 3 moves sent, 0 corrected by checks, 0 held for review, 0 errors"
+   },
+   {
+    "check": "the wait isn't an error",
+    "ok": true,
+    "seen": "week 1: 3 moves sent, 0 corrected by checks, 0 held for review, 0 errors"
+   },
+   {
+    "check": "the desk is opened once",
+    "ok": true,
+    "seen": "1 times"
+   },
+   {
+    "check": "a lost opening call is sent again",
+    "ok": true,
+    "seen": "week 1: 3 moves sent, 0 corrected by checks, 0 held for review, 0 errors"
+   }
+  ]
+ },
+ {
+  "scenario": "over_funds_from_start",
+  "passed": 5,
+  "checks": 5,
+  "book": 12047,
+  "detail": [
+   {
+    "check": "inside the funds after week 1, and it stays there",
+    "ok": true,
+    "seen": "over at the end of weeks []"
+   },
+   {
+    "check": "no raise is refused for lack of funds",
+    "ok": true,
+    "seen": "0 refused"
+   },
+   {
+    "check": "the season seen last year has room when it comes",
+    "ok": true,
+    "seen": "limit 4091"
+   },
+   {
+    "check": "no sound borrower stops or leaves",
+    "ok": true,
+    "seen": "stopped ['F1'], left []"
+   },
+   {
+    "check": "no healthy borrower is cut to what it has drawn",
+    "ok": true,
+    "seen": "none"
+   }
+  ]
+ },
+ {
+  "scenario": "after_the_freeze",
+  "passed": 5,
+  "checks": 5,
+  "book": 14714,
+  "detail": [
+   {
+    "check": "every sound borrower has room for what it needs up to the valuation",
+    "ok": true,
+    "seen": "all"
+   },
+   {
+    "check": "no sound borrower stops or leaves",
+    "ok": true,
+    "seen": "stopped [], left []"
+   },
+   {
+    "check": "no healthy borrower is cut to what it has drawn",
+    "ok": true,
+    "seen": "none"
+   },
+   {
+    "check": "the desk ends inside its funds",
+    "ok": true,
+    "seen": "over at the end of weeks []"
+   },
+   {
+    "check": "the failing one gets no more room before the freeze",
+    "ok": true,
+    "seen": "6600 to 6600"
+   }
+  ]
+ },
+ {
+  "scenario": "message_right_after_start",
+  "passed": 2,
+  "checks": 2,
+  "book": null,
+  "detail": [
+   {
+    "check": "week 1 is worked",
+    "ok": true,
+    "seen": "worked [1], answer handled: week 1"
+   },
+   {
+    "check": "with no session the answer isn't 'handled'",
+    "ok": true,
+    "seen": "deferred: not worked: no session"
+   }
+  ]
+ }
+]
