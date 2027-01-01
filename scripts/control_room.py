@@ -47,7 +47,7 @@ def collect(run: Path) -> dict:
             rows.append({"id": b, "name": names.get(b, ""), "old": a.get("old_limit"), "drawn": a.get("drawn"),
                          "sent": (sent.get(b) or {}).get("amount"), "reason": (sent.get(b) or {}).get("reason") or j["rationale"],
                          "decision": j["decision"], "outlook": j["outlook_pct"], "source": j["source"],
-                         "cited": j["cited_record_ids"], "security": j["ask_security"], "confidence": j["confidence"]})
+                         "cited": j["cited_record_ids"], "can_repay": j.get("can_repay", ""), "confidence": j["confidence"]})
         weeks.append({"week": w, "rows": rows, "funds": alloc.get("funds"), "in_use": alloc.get("in_use_after"),
                       "cap": guard.get("cap"), "cap_basis": guard.get("cap_basis"),
                       "corrections": guard.get("corrections", []), "held": load(wk / "escalation.json", []) or [],
@@ -108,7 +108,7 @@ function draw(){const i=+r.value,w=W[i];if(!w)return;document.getElementById('wk
 function side(w){const x=w.rows.find(r=>r.id===sel);let h='';
  if(x){h+=`<h2>${esc(x.id)} · week ${w.week}</h2><div class="item">${esc(x.reason)}</div>
  <div class="item">Records: ${x.cited.map(c=>`<code>${esc(c)}</code>`).join(' ')||'–'}</div>
- <div class="item">Confidence ${x.confidence.toFixed(2)}${x.security?' · security asked':''}</div>`;
+ <div class="item">Confidence ${x.confidence.toFixed(2)}${x.can_repay==='no'?' · cannot repay from the business':''}</div>`;
  const c=w.corrections.filter(c=>c.borrower===x.id);if(c.length)h+=c.map(c=>`<div class="item"><b>${c.rule}</b> ${f(c.before)} → ${f(c.after)}: ${esc(c.why)}</div>`).join('')}
  h+=`<h2>Held for review</h2>`+(w.held.length?w.held.map(e=>`<div class="item"><b>${esc(e.subject_id)}</b> ${esc(e.reason)}</div>`).join(''):'<div class="muted">Nothing held this week.</div>');
  h+=`<h2>Checks that changed a move</h2>`+(w.corrections.length?w.corrections.map(c=>`<div class="item"><b>${c.rule}</b> ${esc(c.borrower)}: ${f(c.before)} → ${f(c.after)}</div>`).join(''):'<div class="muted">No corrections this week.</div>');

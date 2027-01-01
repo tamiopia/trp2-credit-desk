@@ -64,7 +64,7 @@ class FakeDesk:
         self.calls: list[tuple[str, dict]] = []
         self.visits_this_week = 0
         self.outlooks: dict[int, dict[str, float]] = {}
-        self.security: set[str] = set()
+        self.security: dict[str, int] = {}        # borrower: the week it was registered
         self.borrowers: dict[str, dict[str, Any]] = {}
         self.history: dict[str, list[dict[str, float]]] = {}
         owners = [f"Owner {c}" for c in "ABCDEFGHIJ"]
@@ -102,6 +102,8 @@ class FakeDesk:
             f = {"good": 1.01, "weak": 0.985, "failing": 0.93}[b["health"]]
             n = len(self.history[bid])
             inflow = b["base_in"] * (f ** n) * self.rng.uniform(0.85, 1.15)
+            if 0 <= self.week - self.security.get(bid, 999) < 6:      # customers hold back after a public registration
+                inflow *= 0.8
             outflow = b["base_in"] * self.rng.uniform(0.9, 1.1)
             need = outflow - inflow
             b["drawn"] = max(0.0, min(b["limit"], b["drawn"] + need * 0.8))
@@ -163,8 +165,10 @@ class FakeDesk:
         text = {
             "handbook": ("Funds in use are the limit, or the drawn amount where that is higher. "
                          "A limit set below what is drawn and more than 3% under the old limit is a harsh step. "
+                         "Stock registered at least three weeks earlier raises the part the bank gets back by about twelve points in a hundred. "
                          f"The central bank allows at most 25% of capital ({self.capital:.0f}) to one borrower or group."),
-            "closed-files": "Of the files closed in earlier years, about one in six stopped trading within a quarter.",
+            "closed-files": "Of the files closed in earlier years, about one in six stopped trading within a quarter.\n"
+                            "A printer. Machines registered in week 4. Sales down by about a fifth for six weeks. Stopped trading in week 12.",
             "market": "Construction payments from public bodies are running late this quarter.",
         }.get(page, "")
         return {"page": page, "text": text}
@@ -179,7 +183,7 @@ class FakeDesk:
         return {"ok": True, "borrower": borrower, "limit": limit, "harsh": harsh}
 
     def _t_ask_security(self, borrower: str, reason: str = "", **_: Any) -> dict:
-        self.security.add(borrower)
+        self.security.setdefault(borrower, self.week)
         return {"ok": True, "borrower": borrower}
 
     def _t_send_officer(self, borrower: str, **_: Any) -> dict:
@@ -201,7 +205,7 @@ class FakeDesk:
     # ------------------------------------------------------------------ score
     def score(self) -> dict:
         interest = sum(h["drawn"] * 0.004 for hs in self.history.values() for h in hs[8:])
-        loss = sum(b["drawn"] * (0.5 if bid in self.security else 0.8)
+        loss = sum(b["drawn"] * (0.68 if b["stopped_week"] - self.security.get(bid, 999) >= 3 else 0.8)
                    for bid, b in self.borrowers.items() if not b["trading"])
         worth = sum(b["limit"] * 0.15 for b in self.borrowers.values() if b["trading"] and not b["left"])
         stopped = {bid for bid, b in self.borrowers.items() if not b["trading"]}

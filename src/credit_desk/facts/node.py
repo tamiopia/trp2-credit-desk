@@ -118,7 +118,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     ctx.extras["week"] = week
     for bid, account in got["accounts"].items():
         remember(ctx, "accounts", bid, {"id": bid, "weeks": [account[w] for w in sorted(account)]})
-    rules = learn(ctx, shape.to_text(got["pages"].get("handbook")))
+    rules = learn(ctx, shape.to_text(got["pages"].get("handbook")), shape.to_text(got["pages"].get("closed-files")))
     if ctx.runlog:
         learnt = recall(ctx, "rules", "statement_weeks") or {"weeks": statement_weeks(ctx), "from": "tool" if tool_weeks(ctx) else "config"}
         ctx.runlog.write_json("rules.json", {**rules, "statement.weeks": {"value": learnt["weeks"], "from": learnt["from"]}})

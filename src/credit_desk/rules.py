@@ -29,6 +29,10 @@ HANDBOOK: list[tuple[str, str, list[str], float, float]] = [
     ("quarter", "weeks_after", [rf"(?:another|further) {N} weeks[^.]*valued", rf"valued {N} weeks (?:later|after)"], 0, 60),
     ("quarter", "interest_week_pct", [rf"interest is {PCT} (?:a|per|each|every) week"], 0, 5),
 ]
+# what security does, stated by the handbook and shown by the closed files: no fallback, so unknown stays unknown
+SECURITY_GAIN = [rf"registered[^.]*?(?:raises?|adds?|lifts?)[^.]*? {N} (?:percentage )?points?\b", rf"registered[^.]*?(?:raises?|adds?|lifts?)[^.]*? {PCT}"]
+SECURITY_LEAD = [rf"registered (?:at least |no later than |more than )?{N} weeks? (?:earlier|before|ahead)"]
+SALES_FALL = rf"(?:sales|receipts|takings|turnover)[^.]*?(?:down|fell|fall|lower|dropped)[^.]*? (?:(?:an?|one) {PART}|{PCT})[^.]*? for {N} weeks"
 SUPPLIERS_WAIT = [rf"suppliers? waiting[^.]{{0,20}} (?:an?|one) {PART} of", rf"suppliers? waiting[^.]{{0,20}} {PCT} of"]
 OUTLOOK_WEEKS = r"(?:filed|file them|due)[^.]{0,40}weeks? ((?:\d+|,|and|\s)+)"
 
@@ -64,7 +68,25 @@ def from_handbook(text: str) -> dict[tuple[str, str], Any]:
     return found
 
 
-def learn(ctx: Any, handbook: str) -> dict[str, dict[str, Any]]:
+def about_security(handbook: str, closed_files: str) -> dict[str, float]:
+    """What the run says of security: points it adds to the part recovered, how many weeks earlier it must be
+    registered, and how far and how long sales fell in a closed file where it was. The worst such file counts."""
+    t, found = re.sub(r"\s+", " ", (handbook or "").lower()), {}
+    for key, wordings in (("gain_pct", SECURITY_GAIN), ("lead_weeks", SECURITY_LEAD)):
+        m = next((m for w in wordings if (m := re.search(w, t))), None)
+        if m and (v := number(m.group(1))) is not None and v <= 100:
+            found[key] = v
+    falls = []
+    for entry in re.split(r"\n+|(?<=[.!?])\s+(?=\d+[.)] )", (closed_files or "").lower()):
+        m = re.search(SALES_FALL, entry) if "registered" in entry else None
+        if m:
+            falls.append((round(100 / PARTS[m.group(1)], 1) if m.group(1) else float(m.group(2)), number(m.group(3)) or 0.0))
+    if falls:
+        found["sales_fall_pct"], found["sales_fall_weeks"] = max(falls, key=lambda f: f[0] * f[1])
+    return found
+
+
+def learn(ctx: Any, handbook: str, closed_files: str = "") -> dict[str, dict[str, Any]]:
     """Put the handbook's numbers over the fallbacks in this run's policy; says where each came from."""
     found = from_handbook(handbook)
     out: dict[str, dict[str, Any]] = {}
@@ -75,6 +97,10 @@ def learn(ctx: Any, handbook: str) -> dict[str, dict[str, Any]]:
             ctx.policy[part] = {**(ctx.policy.get(part) or {}), key: found[(part, key)]}
         out[f"{part}.{key}"] = {"value": found.get((part, key), have), "fallback": have,
                                 "from": "handbook" if (part, key) in found else "config"}
+    ctx.policy["security"] = about_security(handbook, closed_files)
+    for key, page in (("gain_pct", "handbook"), ("lead_weeks", "handbook"), ("sales_fall_pct", "closed-files"), ("sales_fall_weeks", "closed-files")):
+        v = ctx.policy["security"].get(key)
+        out[f"security.{key}"] = {"value": v, "fallback": None, "from": page if v is not None else "not stated"}
     return out
 
 

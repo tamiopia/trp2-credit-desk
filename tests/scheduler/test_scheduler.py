@@ -1,14 +1,30 @@
+import sys
+
+import pytest
+
 from conftest import desk, judgment, tick
+from credit_desk.memory.node import recall
+from credit_desk.risk import closed
 from credit_desk.scheduler import node
 from credit_desk.schemas import Escalation, GuardVerdict
+from credit_desk.security import secured
 from credit_desk.tools import FakeDesk
+
+
+@pytest.fixture(autouse=True)
+def lost_loans(monkeypatch):
+    """Here only the answer matters: 'no' means every condition in security.py holds (its own tests are in test_security.py)."""
+    def against(bid, state, ctx):
+        row, j = state["desk"].row(bid), next(j for j in state["judgments"] if j.subject_id == bid)
+        return [] if j.can_repay == "no" and not closed(row) and not secured(row) and not recall(ctx, "security", bid) else ["no reason"]
+    monkeypatch.setattr(sys.modules[node.__module__], "reasons_against", against)
 
 
 def setup(week=2):
     d = desk(("B01", 6000, 5000), ("B02", 6000, 5000), ("B03", 6000, 5000), week=week)
     vs = [GuardVerdict(subject_id=b, action="set_limit", judgment_id=f"j{b}", allowed=True, amount=a)
           for b, a in (("B01", 6500), ("B02", 5500), ("B03", 7000))]
-    js = [judgment("B01", 6500, outlook=50, visit_value=0.9, ask_security=True), judgment("B02", 5500, visit_value=0.5),
+    js = [judgment("B01", 6500, outlook=50, visit_value=0.9, can_repay="no"), judgment("B02", 5500, visit_value=0.5),
           judgment("B03", 7000, visit_value=0.1)]
     esc = [Escalation(escalation_id="e", subject_id="B03", action="set_limit", judgment_id="jB03", reason="big raise")]
     return {"tick": tick("t", week), "week": week, "desk": d, "verdicts": vs, "judgments": js, "escalations": esc}
@@ -48,13 +64,13 @@ def asking(week, outlooks, **rows):
     for b, v in rows.items():
         d.row(b).security = v
     return {"tick": tick("t", week), "week": week, "desk": d, "verdicts": [],
-            "judgments": [judgment(b, 6000, outlook=o, ask_security=True) for b, o in outlooks.items()]}
+            "judgments": [judgment(b, 6000, outlook=o, can_repay="no") for b, o in outlooks.items()]}
 
 
 def test_security_stays_inside_the_harsh_steps_of_four_weeks_most_at_risk_first(ctx):
     ctx.tools = FakeDesk(seed=1, n=5)
     asked = lambda week, **o: [a.subject_id for a in node(asking(week, o), ctx)["scheduled"] if a.action == "ask_security"]  # noqa: E731
-    assert asked(2, B01=42, B02=60, B03=45, B04=30) == ["B02", "B03"]      # two, and never B04, which isn't weak
+    assert asked(2, B01=42, B02=60, B03=45, B04=30) == ["B02", "B03"]      # two, where most could be lost
     assert asked(5, B01=42) == []                                         # weeks 2 to 5 are one window
     assert asked(6, B01=42) == ["B01"]
 
@@ -88,10 +104,3 @@ def test_visits_go_to_the_unvisited_before_a_repeat_of_the_same_report(ctx):
             j.visit_value = 0.5 if j.subject_id in ("B01", "B02") else 0.3
         seen.append({a.subject_id for a in node(st, ctx)["scheduled"] if a.action == "send_officer"})
     assert seen[0] == {"B01", "B02"} and seen[0] | seen[1] | seen[2] == {"B01", "B02", "B03", "B04", "B05"}
-
-
-def test_no_security_is_asked_of_one_with_plenty_of_room_left(ctx):
-    ctx.tools = FakeDesk(seed=1, n=2)
-    st = asking(3, {"B01": 50, "B02": 50})
-    st["desk"].row("B01").drawn = 3500.0                          # 58% of its limit: a season, whatever the trend
-    assert [a.subject_id for a in node(st, ctx)["scheduled"] if a.action == "ask_security"] == ["B02"]

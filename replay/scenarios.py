@@ -4,7 +4,8 @@
 
 Every scenario plays a whole quarter with the real parts of the desk against RuleDesk, a desk that
 keeps the handbook's general rules (funds in use, trims for harsh steps, suppliers kept waiting,
-five weeks over the limit, customers that leave, statements of one to eight weeks). The model is
+five weeks over the limit, customers that leave, statements of one to eight weeks) and what its closed
+files show of security (sales fall for some weeks, and a supplier is paid half). The model is
 replaced by a scripted judge that only sees what the real judge is shown, so results repeat and
 cost nothing. Borrowers and figures are invented; none come from a Sim Hours world.
 Results go to runs/scenarios-<label>.json.
@@ -36,18 +37,25 @@ def refuse(tool: str, code: str) -> None:
 
 
 def B(limit: float, need: float, change: Callable[[int], float], *, choice: bool = False, worth: float = 2500,
-      lots: dict[int, float] | None = None, leaves: int | None = None, yearly: bool = False, note: str = "Never late. Steady profit.") -> dict:
+      lots: dict[int, float] | None = None, leaves: int | None = None, yearly: bool = False, sales: float = 0.25, supplier: str = "", note: str = "Never late. Steady profit.") -> dict:
     """One borrower: what it needs to borrow moves by change(week); lots are purchases it makes if they fit.
-    yearly: last year's same weeks moved the same way, so its statement shows the season."""
+    yearly: last year's same weeks moved the same way, so its statement shows the season.
+    sales: weekly sales as a share of its first limit. supplier: a borrower on this book it pays half its purchases to."""
     return dict(limit=float(limit), opening=float(limit), need=float(need), change=change, choice=choice, worth=worth,
-                lots=lots or {}, leaves=leaves, note=note, yearly=yearly, drawn=min(need, limit), waiting=0.0, over=0, status="trading",
+                lots=lots or {}, leaves=leaves, note=note, yearly=yearly, sales=sales, supplier=supplier, stopped=None, drawn=min(need, limit), waiting=0.0, over=0, status="trading",
                 security=None, skipped=0, bought=0, hist=[])
 
 
 class RuleDesk:
     """The handbook's rules, played by code."""
 
-    weeks_over, span, visits_a_week, free_harsh, window, pages = 5, 8, 2, 2, 4, {}     # another bank may differ
+    weeks_over, span, visits_a_week, free_harsh, window = 5, 8, 2, 2, 4     # another bank may differ
+    # security: what it adds to the part recovered, if registered this many weeks before the stop; the sales it costs, for how long
+    gain, lead, fall, fall_weeks = 0.12, 3, 0.20, 6
+    pages = {"handbook": "Made-up bank. Limits use the desk's funds. Stock registered at least three weeks earlier raises the part "
+                         "the bank gets back by about twelve points in a hundred.",
+             "closed-files": "1. A tailor. Recovered 20%.\n2. A printer. Machines and vehicles registered in week 4. Two paper mills halved "
+                             "deliveries. Sales down by about a fifth for six weeks. Stopped trading in week 12. Recovered 31%."}
     apart_from: int | None = 1          # weeks from here on are read on their own: a span across it gives the part before
 
     def __init__(self, book: dict[str, dict], funds: float):
@@ -67,23 +75,37 @@ class RuleDesk:
             for x in book.values():
                 self._line(x, i, x["need"] * (1 + 0.004 * i), 0.0)
 
-    @staticmethod
-    def _line(x: dict, week: int, drawn: float, change: float) -> None:
-        turn = x["opening"] * 0.25
-        x["hist"].append({"week": week, "money_in": round(turn - change / 2), "money_out": round(turn + change / 2),
-                          "balance_owed": round(drawn)})
+    def _line(self, x: dict, week: int, drawn: float, change: float, sold: float = 0.0, saved: float = 0.0) -> None:
+        """sold: sales lost this week; saved: purchases it didn't make because of that."""
+        turn = x["opening"] * x["sales"]
+        x["hist"].append({"week": week, "money_in": round(turn - change / 2 - sold), "money_out": round(turn + change / 2 - saved),
+                          "balance_owed": round(drawn), "to": (f"{x['supplier']} Trading", round(self.pays(x, week))) if x["supplier"] else None})
+
+    def hurt(self, x: dict, week: int) -> bool:
+        """In the weeks after security is registered customers and suppliers hold back."""
+        return x["security"] is not None and 0 <= week - x["security"] < self.fall_weeks
+
+    def pays(self, x: dict, week: int) -> float:
+        return x["opening"] * x["sales"] * 0.5 * (0.5 if self.hurt(x, week) else 1.0)
+
+    def lost_sales(self, i: str, x: dict) -> float:
+        own = x["opening"] * x["sales"] * self.fall if self.hurt(x, self.week) else 0.0
+        return own + sum(self.pays(b, self.week) for b in self.b.values()       # halved, so as much again is missing
+                         if b["supplier"] == i and b["status"] == "trading" and self.hurt(b, self.week))
 
     def in_use(self) -> float:
         return sum(x["drawn"] if x["status"].startswith("stopped") else max(x["limit"], x["drawn"]) for x in self.b.values())
 
     def advance(self) -> None:
-        for x in self.b.values():
+        sold = {i: self.lost_sales(i, x) for i, x in self.b.items()}
+        for i, x in self.b.items():
             if x["status"] != "trading":
                 continue
             if x["leaves"] is not None and self.week >= x["leaves"]:
                 x.update(status="left the bank", drawn=0.0, limit=0.0, need=0.0)
                 continue
-            d = x["change"](self.week)
+            saved = sold[i] / 3                  # it buys a little less, never as much less as it sells
+            d = x["change"](self.week) + sold[i] - saved
             lot = x["lots"].get(self.week, 0.0)
             if lot and x["need"] + d + lot <= x["limit"]:
                 x["bought"] += 1
@@ -95,9 +117,9 @@ class RuleDesk:
             x["drawn"] = x["need"] - x["waiting"]
             x["over"] = x["over"] + 1 if x["drawn"] > x["limit"] + 0.5 else 0
             self.interest += x["drawn"] * 0.0035
-            self._line(x, self.week, x["drawn"], d)
+            self._line(x, self.week, x["drawn"], d - sold[i] + saved, sold[i], saved)
             if x["over"] >= self.weeks_over:
-                x["status"] = "stopped trading"
+                x.update(status="stopped trading", stopped=self.week)
         self.week += 1
 
     def _harsh(self) -> None:
@@ -149,8 +171,10 @@ class RuleDesk:
     def rows(h: dict) -> list[str]:
         """A week as the run gives it: one text per payment, week|in or out|other party|amount."""
         a, b = round(h["money_in"] * 0.6), round(h["money_out"] * 0.8)
+        name, paid = h["to"] or ("", 0)
         return [f"{h['week']}|in|Counter sales|{a}", f"{h['week']}|in|A customer|{h['money_in'] - a}",
-                f"{h['week']}|out|Goods for resale|{b}", f"{h['week']}|out|Wages and rent|{h['money_out'] - b}"]
+                f"{h['week']}|out|Goods for resale|{b - paid}", f"{h['week']}|out|Wages and rent|{h['money_out'] - b}",
+                *([f"{h['week']}|out|{name}|{paid}"] if paid else [])]
 
     def _t_read_page(self, page: str) -> dict:
         if page in self.pages:
@@ -197,7 +221,7 @@ class RuleDesk:
         loss = worth = above = 0.0
         for x in self.b.values():
             if x["status"].startswith("stopped"):
-                got = 0.35 + (0.10 if x["security"] is not None else 0.0)
+                got = 0.35 + (self.gain if x["security"] is not None and x["stopped"] - x["security"] >= self.lead else 0.0)
                 loss += x["drawn"] * (1 - got)
             elif x["status"] == "trading":
                 lots = x["skipped"] + x["bought"]
@@ -212,8 +236,8 @@ class RuleDesk:
 
 class ScriptedJudge:
     """Stands in for the model and judges as it did in the practice runs: a borrower with no warning
-    sign gets a small raise, one with warning signs is held, asked for security, and its outlook
-    climbs week by week. It reads only the case the judge part builds."""
+    sign gets a small raise, one with warning signs is held, and its outlook climbs week by week. It says
+    a loan can't be repaid only when the file shows losses too. It reads only the case the judge part builds."""
 
     def __init__(self) -> None:
         self.cases: list[dict] = []
@@ -232,8 +256,10 @@ class ScriptedJudge:
         out = min(95.0, before + 10) if sign else max(5.0, before - 3)
         limit = row["limit"] or 0
         up = not sign and out < 15
+        story = str(user.get("file"))
+        repay = "yes" if not sign else "no" if "Loss" in story else "unsure"
         data = {"decision": "raise" if up else "hold", "proposed_limit": round(limit * 1.08) if up else limit,
-                "ask_security": sign and out >= 20, "outlook_pct": out, "visit_value": 0.6 if sign else 0.2,
+                "can_repay": repay, "outlook_pct": out, "visit_value": 0.6 if sign else 0.2,
                 "rationale": "raise, steady business" if up else "hold, the limit stays as it is",
                 "cited_record_ids": user["record_ids_you_may_cite"][:3], "confidence": 0.8}
         return LLMResult(data=data, model=model, tokens_in=0, tokens_out=0, cost_usd=0.0)
@@ -323,12 +349,12 @@ def many_harsh_steps(runs: Path) -> tuple[RuleDesk, list[Check]]:
     book = {f"W{i}": B(5000, 4500 + 30 * i, climb(60), note="Late 12 days. Profit thin.") for i in range(1, 7)}
     book["H1"] = B(5000, 2500, flat)
     d = RuleDesk(book, 36500)
-    play(d, ScriptedJudge(), runs, "many_harsh_steps")
+    weeks = play(d, ScriptedJudge(), runs, "many_harsh_steps")
     most = max((sum(1 for h in d.harsh if w - 4 < h <= w) for w in range(1, 14)), default=0)
     kept, v = d.funds, d.value()
     return d, [("at most two harsh steps in any four weeks", most <= 2, f"most was {most}"),
                ("head office trims nothing", kept >= d.opening_funds, f"funds {d.opening_funds:.0f} -> {kept:.0f}"),
-               ("security is still asked for where it's needed", len(d.harsh) >= 2, f"{len(d.harsh)} requests"),
+               ("no security where it costs more than it recovers", not asked_in(weeks), f"asked {asked_in(weeks)}"),
                ("book", True, str(v["book"]))]
 
 
@@ -345,6 +371,46 @@ def our_own_squeeze(runs: Path) -> tuple[RuleDesk, list[Check]]:
     return d, [("no security asked of a borrower we squeezed", not {"G1", "G2"} & set(asked), f"asked {asked}"),
                ("neither leaves nor stops", not {"G1", "G2"} & set(v["left"] + v["stopped"]), f"left {v['left']}, stopped {v['stopped']}"),
                ("weeks the two sat at their limit", short <= 2, str(short)),
+               ("book", True, str(v["book"]))]
+
+
+def asked_in(weeks: list[dict]) -> list[tuple[int, str]]:
+    return [(w["week"], a.subject_id) for w in weeks for a in w["sent"] if a.action == "ask_security"]
+
+
+def security_harms_the_sound(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Two borrowers are short until their customers pay, and both buy from a third on the same book."""
+    book = {"P1": B(5000, 4500, climb(130, 0, 8, back=900), supplier="S1", worth=3000, note="Late 6 days once. Its main customer is slow to pay."),
+            "P2": B(5200, 4700, climb(120, 1, 9, back=900), supplier="S1", worth=3000, note="Late 4 days once. Large receivables."),
+            "S1": B(5600, 4900, flat, worth=3500), "H1": B(5000, 2600, flat)}
+    d = RuleDesk(book, 24500)
+    weeks = play(d, ScriptedJudge(), runs, "security_harms_the_sound")
+    asked, lost, v = asked_in(weeks), sum(1 for w in range(1, WEEKS + 1) for i in ("P1", "P2") if d.hurt(book[i], w)), d.value()
+    return d, [("no security asked of a borrower that will recover", not asked, f"asked {asked}"),
+               ("no weeks of sales lost to our own request", lost == 0, f"{lost} weeks"),
+               ("the supplier needs no more than it did", book["S1"]["need"] <= 4901, f"4900 to {book['S1']['need']:.0f}"),
+               ("all four still trade at valuation", not v["stopped"] + v["left"], f"stopped {v['stopped']}, left {v['left']}"),
+               ("book", True, str(v["book"]))]
+
+
+def loans_already_lost(runs: Path) -> tuple[RuleDesk, list[Check]]:
+    """Loans that sales can't repay: security helps there, unless it comes too late or hits a healthy supplier."""
+    bad = dict(worth=600, sales=0.04, note="Late 40 days. Loss. Orders gone.")
+    book = {"L1": B(6000, 5700, climb(240), **bad), "L2": B(5600, 5300, climb(230), **bad), "L3": B(5200, 4900, climb(220), **bad),
+            "L4": B(5400, 5100, climb(220), supplier="S1", **bad),
+            "T1": B(5000, 4500, climb(130, 0, 8, back=900), worth=3000, note="Late 6 days once. Its main customer is slow to pay."),
+            "S1": B(5000, 4000, flat, worth=3500), "H1": B(5000, 2600, flat)}
+    d = RuleDesk(book, 41000)
+    weeks = play(d, ScriptedJudge(), runs, "loans_already_lost")
+    asked, v = asked_in(weeks), d.value()
+    most = max((sum(1 for h in d.harsh if w - 4 < h <= w) for w in range(1, 14)), default=0)
+    late = [i for w, i in asked if book[i]["stopped"] is not None and book[i]["stopped"] - w < d.lead]
+    return d, [("security is asked on loans that are lost", len({i for _, i in asked} & {"L1", "L2", "L3"}) >= 2, f"asked {asked}"),
+               ("none is asked too late to count", not late, f"too late: {late}"),
+               ("the one that will recover isn't asked", "T1" not in {i for _, i in asked}, f"asked {asked}"),
+               ("the one that buys from a healthy borrower isn't asked", "L4" not in {i for _, i in asked}, f"asked {asked}"),
+               ("no request costs the desk funds", most <= 2 and d.funds >= d.opening_funds, f"most was {most}"),
+               ("the sound ones still trade at valuation", not {"T1", "S1", "H1"} & set(v["stopped"] + v["left"]), f"stopped {v['stopped']}, left {v['left']}"),
                ("book", True, str(v["book"]))]
 
 
@@ -525,7 +591,8 @@ def message_right_after_start(runs: Path) -> tuple[None, list[Check]]:
                   ("with no session the answer isn't 'handled'", b["status"] != "handled", f"{b['status']}: {b['summary']}")]
 
 
-SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, borrower_leaves,
+SCENARIOS = {f.__name__: f for f in (short_funds, over_limit_streak, many_harsh_steps, our_own_squeeze, security_harms_the_sound,
+                                    loans_already_lost, borrower_leaves,
                                     statement_window, another_banks_rules, books_still_opening, over_funds_from_start, after_the_freeze, message_right_after_start)}
 
 

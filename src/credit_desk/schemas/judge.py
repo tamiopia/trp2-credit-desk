@@ -10,7 +10,7 @@ class Judgment(BaseModel):
     subject_id: str
     decision: Literal["raise", "hold", "cut"] = "hold"
     proposed_limit: float | None = None
-    ask_security: bool = False
+    can_repay: Literal["yes", "no", "unsure"] = "unsure"         # from the business itself; whether to ask for security is code's (security.py)
     outlook_pct: float = Field(default=10.0, ge=0.0, le=100.0)   # chance it stops trading before valuation
     visit_value: float = Field(default=0.0, ge=0.0, le=1.0)      # how much a visit could change the call
     rationale: str = ""

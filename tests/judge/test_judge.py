@@ -11,7 +11,7 @@ def state(**kw):
 
 def good(user):
     ids = user["record_ids_you_may_cite"]
-    return {"decision": "raise", "proposed_limit": 6300, "ask_security": False, "outlook_pct": 8, "visit_value": 0.1,
+    return {"decision": "raise", "proposed_limit": 6300, "can_repay": "yes", "outlook_pct": 8, "visit_value": 0.1,
             "rationale": "Raise: steady money in.", "cited_record_ids": ids[:2] + ["made-up"], "confidence": 0.8}
 
 
@@ -75,5 +75,5 @@ def test_a_borrower_that_left_the_bank_costs_no_call_and_is_filed_low(ctx, fake_
     st = state()
     st["desk"].row("B01").status = "left the bank"
     j = {x.subject_id: x for x in node(st, ctx)["judgments"]}
-    assert j["B01"].outlook_pct == 1 and not j["B01"].ask_security
+    assert j["B01"].outlook_pct == 1 and j["B01"].can_repay == "unsure"
     assert [c["user"]["borrower_id"] for c in ctx.llm.calls] == ["B02"]

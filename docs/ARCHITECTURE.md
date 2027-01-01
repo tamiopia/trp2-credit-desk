@@ -18,7 +18,7 @@ marked by intake and every later part does nothing.
 | reconciler | facts | settled disagreements (record trusted, reason) | reconciler.json |
 | chains | files | trade and payer links, owner groups | chains.json |
 | zombie | signals, officer readings | flags with the numbers | zombie.json |
-| judge | one borrower's slice | limit, security, outlook, visit value, reasons with record ids | judge.json, cost.jsonl |
+| judge | one borrower's slice | limit, whether the loan can be repaid, outlook, visit value, reasons with record ids | judge.json, cost.jsonl |
 | allocator | judgments, funds | limits that fit the funds | allocator.json |
 | guard | allocations, policy.yaml | corrected or passed limits with rule ids | guard.json, guard.jsonl |
 | escalation | verdicts | moves held for a person | escalation.json |

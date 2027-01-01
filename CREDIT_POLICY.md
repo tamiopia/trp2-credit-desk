@@ -17,8 +17,15 @@ valuation. Raises of the least likely survivors are cut back first, then their u
 
 **When it says no.** Money in falling 15% or more while drawn rises, drawn at 95% of the limit,
 or an officer finding it closed or not trading: no raise, unused headroom freed down to what is
-drawn, security asked for, outlook raised. Nobody is cut below what they have drawn unless the
+drawn, outlook raised. Nobody is cut below what they have drawn unless the
 outlook is 70% or more.
+
+**When it asks for security.** Never on a warning sign alone. All of these must hold: the judge says,
+citing records, that the loan can't be repaid from the business, and the forecast agrees; there is
+time for the registration to count; it stays within the harsh steps that cost no funds; it adds more
+to the money recovered than the sales the borrower would lose; and the borrower doesn't regularly buy
+from another borrower on our book. The figures come from the handbook and closed files; if one is
+missing, the desk doesn't ask.
 
 **What changes its mind.** Money in recovering for four weeks, a visit showing normal trade, or a
 neighbour's payer paying again.
