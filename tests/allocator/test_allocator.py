@@ -49,7 +49,7 @@ def test_the_reserve_holds_back_raises_but_cuts_nobody(ctx):
 def test_a_borrower_over_its_limit_is_carried_early_or_let_go(ctx):
     d, js = rows(("B01", 5000, 5300, 1, 600, 45), ("B02", 5000, 5300, 1, 600, 92), ("B03", 6000, 2000, 0, 0, 5), funds=20000)
     out = work(ctx, d, js)
-    assert out["B01"].amount == 6000 and "carried" in out["B01"].note      # a fifth in one week, no more
+    assert out["B01"].amount == 6195 and "carried" in out["B01"].note      # what it owes and its suppliers wait for, and 5%
     assert out["B02"].amount == 5000                                       # too likely to stop: not fed
     d.row("B01").limit = js[0].proposed_limit = 6000.0
     d.row("B01").drawn, d.row("B01").waiting = 6400.0, 600.0
@@ -113,7 +113,7 @@ def test_a_desk_over_its_funds_takes_back_spare_buffer_but_never_forecast_need(c
 def test_before_the_freeze_limits_follow_the_need_up_to_the_valuation(ctx):
     last = int(ctx.policy["quarter"]["weeks"])
     late = [3000] * 8 + [5500] * 6                          # a season that comes after limits freeze
-    for week, want in ((last - 6, 5000), (last - 3, 5000), (last - 1, 6000), (last, 6000)):     # early enough to get there in steps of a fifth
+    for week, want in ((last - 6, 5000), (last - 3, 5000), (last - 1, 6050), (last, 6050)):     # with a week in hand
         d = desk(("B01", 5000, 3000), ("B02", 6000, 2500), funds=11000)
         d.week = week
         out = forecast(ctx, d, [judgment("B01", 5000, 5), judgment("B02", 6000, 5)], {"B01": late, "B02": [2500] * 14})
@@ -124,7 +124,7 @@ def test_before_the_freeze_limits_follow_the_need_up_to_the_valuation(ctx):
 def test_in_the_last_week_free_money_becomes_room_for_sound_borrowers_only(ctx):
     d, js = rows(("B01", 5000, 4000, 0, 0, 5), ("B02", 5000, 4000, 2, 300, 90), funds=12000)
     last = int(ctx.policy["quarter"]["weeks"])
-    for week, want in ((last - 1, 5000), (last, 6000)):
+    for week, want in ((last - 1, 5000), (last, 6250)):
         d.week = week
         out = forecast(ctx, d, js, {"B01": [4000] * 14, "B02": [4300] * 14})
         assert out["B01"].amount == want and out["B02"].amount <= 5000

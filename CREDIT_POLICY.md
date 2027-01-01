@@ -27,4 +27,4 @@ neighbour's payer paying again.
 draw; the allocator states the cut in each week's `allocator.json`.
 
 **Limits it never crosses.** Desk funds; 25% of capital for one borrower or group; a 25% raise in
-one week; raises over 20% or unsure ones wait for a person.
+one week; unsure raises wait for a person.

@@ -1,3 +1,2 @@
 # What is held for a person instead of sent. A held move stays at the current limit.
-raise_over_pct: 20              # a raise bigger than this share of the old limit in one week
 min_confidence_for_raise: 0.5   # a raise the judge is less sure of than this

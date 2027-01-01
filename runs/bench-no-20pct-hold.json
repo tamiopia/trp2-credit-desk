@@ -1,0 +1,43 @@
+[
+ {
+  "seed": 1,
+  "desk": -1572.9,
+  "baseline": -6971.0,
+  "brier": 0.1063,
+  "stopped": [
+   "B06",
+   "B08",
+   "B10"
+  ],
+  "lost_customers": [],
+  "guard_corrections": 3,
+  "in_use_end": 53740.0,
+  "funds": 54825.0
+ },
+ {
+  "seed": 2,
+  "desk": -1165.2,
+  "baseline": -6818.1,
+  "brier": 0.1088,
+  "stopped": [
+   "B03",
+   "B06",
+   "B10"
+  ],
+  "lost_customers": [],
+  "guard_corrections": 0,
+  "in_use_end": 59539.0,
+  "funds": 60741.0
+ },
+ {
+  "seed": 3,
+  "desk": 11151.3,
+  "baseline": 11151.3,
+  "brier": 0.0358,
+  "stopped": [],
+  "lost_customers": [],
+  "guard_corrections": 0,
+  "in_use_end": 60700.0,
+  "funds": 61914.0
+ }
+]

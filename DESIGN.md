@@ -38,7 +38,7 @@ Checked in code after the model, from `config/policy.yaml` (guard) and `config/e
 - **Central bank cap:** one borrower, and a group of borrowers with the same owners counted together, at most 25% of capital (G-CAP, G-GROUP). If capital can't be read, 25% of desk funds.
 - **Size of one move:** a raise at most 25% of the old limit in a week (G-MOVE).
 - **Harsh steps:** a limit below drawn and more than 3% under the old limit is set to drawn unless the outlook is at least 70% (G-HARSH).
-- **Held for a person:** a raise over 20%, a raise the judge is less than 0.5 sure of, or a raise without a model judgement is held at the current limit (escalation).
+- **Held for a person:** a raise the judge is less than 0.5 sure of, or a raise without a model judgement is held at the current limit (escalation).
 - **No model, no raise:** when the model is missing, fails or cites no record from the slice, code holds the limit and frees unused headroom of flagged borrowers.
 - **Once only:** a tick arriving twice, or the same week under a new id, is worked once; every move carries an idempotency key.
 

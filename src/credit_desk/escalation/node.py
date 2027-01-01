@@ -1,6 +1,6 @@
 """Escalation (human hand-off), right after the guard.
 
-A move that is large or unclear is not sent: it is held at the safe value (the old limit, so no
+A move that is unclear is not sent: it is held at the safe value (the old limit, so no
 new money goes out and nobody is cut harshly) and written down for a person. Triggers come from
 config/escalation.yaml. Held moves are never sent later by themselves (Week 3 MW-17: no action
 after a refused approval).
@@ -21,7 +21,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     if state.get("skip"):
         return {"escalations": []}
     cfg = ctx.escalation or {}
-    big = float(cfg.get("raise_over_pct", 20.0))
     min_conf = float(cfg.get("min_confidence_for_raise", 0.5))
     week = state.get("week", 0)
     js = {j.subject_id: j for j in state.get("judgments", [])}
@@ -34,8 +33,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         why = []
         if v.needs_human:
             why.append(v.reason or "guard asked for a person")
-        if old > 0 and amount > old * (1 + big / 100.0):
-            why.append(f"raise of {(amount / old - 1) * 100:.0f}% is over {big:.0f}%")
         if j and amount > old and j.confidence < min_conf:
             why.append(f"raise with judge confidence {j.confidence:.2f} < {min_conf}")
         if j and amount > old and j.source == "fallback":

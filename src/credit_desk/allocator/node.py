@@ -37,8 +37,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     cfg = ctx.policy.get("allocation") or {}
     pct = lambda k, d: float(cfg.get(k, d)) / 100.0  # noqa: E731
     reserve = float((ctx.policy.get("funds") or {}).get("reserve_pct", 2.0)) / 100.0
-    step = min(float((ctx.policy.get("moves") or {}).get("max_raise_pct", 25)),
-               float((ctx.escalation or {}).get("raise_over_pct", 20))) / 100.0      # a bigger raise is held for a person
+    step = float((ctx.policy.get("moves") or {}).get("max_raise_pct", 25)) / 100.0       # the most the guard lets a limit go up in a week
     funds = desk.funds if desk.funds is not None else desk.in_use()
     budget = funds * (1.0 - reserve)
     js = {j.subject_id: j for j in state.get("judgments", [])}

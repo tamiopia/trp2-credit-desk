@@ -13,9 +13,9 @@ def setup():
     return {"tick": tick(), "week": 1, "allocations": allocs, "verdicts": verdicts, "judgments": js, "events": []}
 
 
-def test_big_or_unsure_raises_are_held(ctx):
+def test_unsure_raises_are_held_and_big_ones_are_not(ctx):
     out = node(setup(), ctx)
-    assert sorted(e.subject_id for e in out["escalations"]) == ["B01", "B02"]
+    assert sorted(e.subject_id for e in out["escalations"]) == ["B02"]
     assert "overrides" not in out                                  # add-on is off
 
 
@@ -28,3 +28,17 @@ def test_override_log_addon_when_on(ctx):
     rec = out2["overrides"][0]
     assert (rec.desk_decision, rec.human_choice) == ("set_limit", "hold")
     assert [o.escalation_id for o in all_overrides(ctx)] == [esc_id]
+
+
+def test_a_full_size_raise_is_sent_whatever_its_rounding(ctx):
+    from conftest import desk
+    from credit_desk.allocator import node as allocate
+    from credit_desk.guard import node as guard
+    from credit_desk.schemas import Signals
+
+    for limit in (4839, 5000, 5891, 7153):
+        st = {"week": 1, "desk": desk(("B01", limit, limit - 100), funds=50000), "judgments": [judgment("B01", limit, conf=0.9)],
+              "signals": [Signals(subject_id="B01", need_path=[limit * 2] * 3)]}
+        st.update(allocate(st, ctx))
+        st.update(guard(st, ctx))
+        assert st["verdicts"][0].amount > limit * 1.2 and node(st, ctx)["escalations"] == []
