@@ -332,7 +332,7 @@ def our_own_squeeze(runs: Path) -> tuple[RuleDesk, list[Check]]:
 
 def borrower_leaves(runs: Path) -> tuple[RuleDesk, list[Check]]:
     """A borrower repays and moves to another bank in week 3; others could use the money."""
-    book = {"L1": B(6000, 2000, flat, leaves=3), "N1": B(5000, 4700, climb(130)), "N2": B(5000, 4650, climb(120)),
+    book = {"L1": B(6000, 2000, flat, leaves=3), "N1": B(5000, 4700, climb(110, 0, 13)), "N2": B(5000, 4650, climb(100, 0, 13)),
             "H1": B(5000, 2500, flat)}
     d, judge = RuleDesk(book, 21200), ScriptedJudge()
     weeks = play(d, judge, runs, "borrower_leaves")

@@ -10,6 +10,9 @@ allocation:                   # who gives way when money is short: the riskiest 
   healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
   healthy_opening_pct: 15     # ...or plus this share of its first limit, if that is more
   squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
+  growth_use_pct: 60          # a raise for growth only for a borrower using at least this share of its limit
+  support_below_outlook_pct: 85   # one short of its limit is carried in steps below this outlook, and let go above it...
+  support_most_pct: 25        # ...up to this much over its first limit in all
   stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
   weak_buffer_pct: 5          # a weak borrower keeps what it has drawn plus this
 

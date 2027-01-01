@@ -44,3 +44,32 @@ def test_the_reserve_holds_back_raises_but_cuts_nobody(ctx):
     assert [a.amount for a in work(ctx, d, js).values()] == [5000, 5000]
     js[0].proposed_limit = 5500
     assert [a.amount for a in work(ctx, d, js).values()] == [5000, 5000]
+
+
+def test_a_borrower_over_its_limit_is_carried_early_or_let_go(ctx):
+    d, js = rows(("B01", 5000, 5300, 1, 600, 45), ("B02", 5000, 5300, 1, 600, 92), ("B03", 6000, 2000, 0, 0, 5), funds=20000)
+    out = work(ctx, d, js)
+    assert out["B01"].amount == 6000 and "carried" in out["B01"].note      # a fifth in one week, no more
+    assert out["B02"].amount == 5000                                       # too likely to stop: not fed
+    d.row("B01").limit = js[0].proposed_limit = 6000.0
+    d.row("B01").drawn, d.row("B01").waiting = 6400.0, 600.0
+    assert work(ctx, d, js)["B01"].amount == 6250                          # a quarter over its first limit in all
+
+
+def test_help_for_a_weak_one_never_comes_out_of_a_healthy_ones_room(ctx):
+    d, js = rows(("B01", 5000, 5000, 0, 500, 30), ("B02", 6000, 2000, 0, 0, 5), funds=11000)
+    out = work(ctx, d, js)
+    assert out["B01"].amount == 5000 and out["B02"].amount == 6000
+    d.funds = 11500                                                       # idle money is used
+    assert work(ctx, d, js)["B01"].amount == 5500
+
+
+def test_nobody_is_raised_while_the_desk_is_over_its_funds(ctx):
+    d, js = rows(("B01", 5000, 5600, 2, 600, 30), ("B02", 5000, 5000, 0, 0, 5), funds=10000)
+    assert [a.amount for a in work(ctx, d, js).values()] == [5000, 5000]
+
+
+def test_a_borrower_with_plenty_of_unused_room_gets_no_raise(ctx):
+    d = desk(("B01", 5000, 1200), ("B02", 5000, 4200), funds=20000)
+    out = work(ctx, d, [judgment("B01", 6000, outlook=5), judgment("B02", 5600, outlook=5)])
+    assert out["B01"].amount == 5000 and out["B02"].amount == 5600

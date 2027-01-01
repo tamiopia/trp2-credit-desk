@@ -3,10 +3,15 @@
 Funds in use for a borrower are its limit, or its drawn amount where that is higher, so only unused
 room can be freed. When money is short, in this order:
   1. unused room of weak borrowers, the riskiest first (weeks over the limit, suppliers waiting, outlook)
-  2. raises, starting with the borrowers least likely to keep trading; one that is short because we
-     cut its limit gets that room back before any other raise
-  3. unused room of healthy borrowers, but never below their floor: the most they drew lately plus
-     a buffer. If that isn't enough the desk stays over its funds, which only stops raises.
+  2. raises for growth, starting with the borrowers least likely to keep trading
+  3. help for weak borrowers short of their limit, which are carried in steps: it comes from idle
+     money and other weak borrowers' room, never from healthy ones
+  4. unused room of healthy borrowers, but never below their floor: the most they drew lately plus
+     a buffer
+  5. room given back to borrowers that are short because we cut their limit
+If that isn't enough the desk stays over its funds, which only stops raises. Help comes as soon as a
+borrower is over its limit or keeps suppliers waiting, since weeks over the limit end in a stop; a
+borrower whose outlook is past support_below_outlook_pct is let go instead.
 The reserve is kept out of raises. It is never a reason to cut anyone.
 """
 from __future__ import annotations
@@ -54,10 +59,21 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
             remember(ctx, "first_limit", b, {"limit": old[b]})
         j = js.get(b)
         want = j.proposed_limit if j and j.proposed_limit is not None else old[b]
+        if want > old[b] and drawn[b] < old[b] * pct("growth_use_pct", 60):
+            want = old[b]                                   # it has room it doesn't use: more would only lock up funds
         plan[b] = old[b] if stand[b] == "closed" else max(want, floor(b)) if want < old[b] else want
     give_back = {b: w for b, r in rows.items() if (w := squeezed(r, ctx)) and (r.waiting or drawn[b] >= 0.9 * old[b])}
     for b, before in give_back.items():                     # we cut it and now it is short: back towards what it had
         plan[b] = max(plan[b], min(before, old[b] * (1 + step)))
+    support = {}
+    for b, r in rows.items():                               # short of its limit: decide now, not in its last week
+        if stand[b] != "weak" or not (r.weeks_over or r.waiting) or outlook[b] >= float(cfg.get("support_below_outlook_pct", 85)):
+            continue
+        first = (recall(ctx, "first_limit", b) or {}).get("limit") or old[b]
+        want = min((drawn[b] + (r.waiting or 0)) * (1 + pct("weak_buffer_pct", 5)), old[b] * (1 + step),
+                   max(old[b], first * (1 + pct("support_most_pct", 25))))
+        if want > max(plan[b], old[b]) + 0.5:
+            support[b] = plan[b] = want
     wanted = dict(plan)
 
     def total() -> float:
@@ -75,15 +91,28 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     by_risk = sorted((b for b in plan if stand[b] != "closed"), key=lambda b: -outlook[b])
     healthy = [b for b in by_risk if stand[b] == "healthy"]
     for b in weak:                                          # 1. the riskiest borrowers' unused room
-        take(b, floor(b), max(0.0, total() - (budget if raises() else funds)))
-    for b in sorted(by_risk, key=lambda b: b in give_back):  # 2. raises; room we owe back goes last
-        if plan[b] > old[b]:
+        if b not in support:
+            take(b, floor(b), max(0.0, total() - (budget if raises() else funds)))
+    for b in by_risk:                                       # 2. growth
+        if plan[b] > old[b] and b not in support and b not in give_back:
             take(b, old[b], max(0.0, total() - budget))
-    for b in healthy:                                       # 3. healthy borrowers, down to their floor
-        take(b, floor(b), max(0.0, total() - funds))
+    for b in sorted(support, key=lambda b: -outlook[b]):    # 3. help for weak ones: never out of healthy ones' room
+        take(b, old[b], max(0.0, total() - funds))
+    for b in healthy:                                       # 4. healthy borrowers, down to their floor
+        if b not in give_back:
+            take(b, floor(b), max(0.0, total() - funds))
+    for b in sorted(give_back, key=lambda b: -outlook[b]):  # 5. room we owe back
+        take(b, old[b], max(0.0, total() - funds))
+    if total() > funds + 0.5:                               # over funds the desk can't raise anyone
+        plan = {b: min(v, old[b]) for b, v in plan.items()}
     notes = {}
     for b in plan:
-        if plan[b] < old[b] - 0.5 and plan[b] < wanted[b] - 0.5:
+        if plan[b] > old[b] + 0.5 and b in give_back:
+            notes[b] = "room we cut earlier goes back: the business is healthy and short of its limit"
+        elif plan[b] > old[b] + 0.5 and b in support:
+            notes[b] = (f"carried one step: {rows[b].weeks_over} weeks over the limit and {rows[b].waiting:.0f} owed to suppliers, "
+                        f"with a {outlook[b]:.0f}% chance of stopping")
+        elif plan[b] < old[b] - 0.5 and plan[b] < wanted[b] - 0.5:
             notes[b] = f"unused room freed: funds are short and this borrower is {stand[b]}"
         elif plan[b] < wanted[b] - 0.5:
             notes[b] = f"raise cut by {wanted[b] - plan[b]:.0f} to fit the desk's funds"
