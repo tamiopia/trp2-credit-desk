@@ -48,7 +48,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         a = sent.get(j.subject_id)
         remember(ctx, "notes", j.subject_id, {
             "week": week, "limit_sent": a.amount if a else None, "decision": j.decision,
-            "outlook_pct": j.outlook_pct, "why": j.rationale[:240], "flags": flags.get(j.subject_id, [])[:3]})
+            "outlook_pct": j.outlook_pct, "why": j.rationale, "flags": flags.get(j.subject_id, [])[:3]})
     remember(ctx, "ticks", tick.tick_id, {"state": "done", "week": week})
     if not tick.final:
         remember(ctx, "weeks", str(week), {"state": "done", "tick_id": tick.tick_id})

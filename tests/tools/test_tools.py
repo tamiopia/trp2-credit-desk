@@ -49,9 +49,9 @@ def test_each_borrowers_history_is_read_up_to_the_last_closed_week(ctx):
     ctx.tools = FakeDesk(seed=2)
     ctx.tools.advance()
     out = facts_node({"tick": tick("t", 1)}, ctx)
-    assert all(s.weeks_seen == 9 and s.inflow_trend_pct is not None for s in out["signals"])
+    assert all(s.weeks_seen == 8 and s.inflow_trend_pct is not None for s in out["signals"])
     spans = {(k["from_week"], k["to_week"]) for n, k in ctx.tools.calls if n == "read_statement"}
-    assert spans == {(-11, 0)}
+    assert spans == {(-7, 0)} and "errors" not in out
 
 
 @pytest.mark.parametrize("code,tries,error", [("invalid_args", 1, McpError), ("run_ended", 1, Unauthorized), (None, 3, McpError)])

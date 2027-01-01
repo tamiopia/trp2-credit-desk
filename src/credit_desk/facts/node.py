@@ -60,7 +60,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     week_hint = state.get("week") or state["tick"].week
     pages_have = recall(ctx, "pages", "all")
     got = read_week(ctx.tools, ctx.runlog, week_hint, pages_have,
-                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_back", 12)),
+                    weeks_back=int((ctx.policy.get("statement") or {}).get("weeks_back", 8)),
                     parallel=int((ctx.settings.get("tools") or {}).get("parallel", 1)))
     desk: DeskSnapshot = got["desk"]
     week = got["week"]
@@ -88,7 +88,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if f_drawn is not None:
             facts.append(Fact(fact_id=f"{bid}:drawn:file", subject_id=bid, field="drawn", value=f_drawn,
                               record_ids=[f"file:{bid}"], source="file", week=week))
-        sigs.append(signals_for(bid, series, b.limit, b.drawn, st_id))
+        sigs.append(signals_for(bid, series, b.limit, b.drawn, st_id if series else desk.record_id))
         visit = recall(ctx, "visits", bid)
         if visit and visit.get("week") == week - 1:
             ev = RawEvent(event_id=f"visit:{bid}:w{visit['week']}", kind="visit_note", subject_id=bid,
@@ -110,4 +110,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
                  "facts": facts, "signals": sigs, "notes": notes}
     if costs:
         out["costs"] = costs
+    if got["problems"]:
+        out["errors"] = [f"facts: {p}" for p in got["problems"]]
     return out

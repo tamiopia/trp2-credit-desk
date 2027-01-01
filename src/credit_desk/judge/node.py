@@ -66,24 +66,31 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
     group = next((g.members for g in state.get("groups", []) if bid in g.members), [])
     pages = state.get("pages") or {}
     visit = recall(ctx, "visits", bid)
-    ids = [desk.record_id, f"statement:{bid}:w{week}", f"file:{bid}", "page:handbook", "page:closed-files", "page:market"]
+    def read(record: Any) -> bool:          # a record that failed to read can't be cited
+        return bool(record) and not (isinstance(record, dict) and record.get("error"))
+
+    ids = [desk.record_id]
+    ids += [f"statement:{bid}:w{week}"] if series else []
+    ids += [f"file:{bid}"] if read(rec.get("file")) else []
+    ids += [f"page:{p}" for p in ("handbook", "closed-files", "market") if read(pages.get(p))]
+    most = int((ctx.settings.get("judge") or {}).get("max_record_chars", 12000))
     if visit:
         ids.append(f"visit:{bid}:w{visit.get('week')}")
     case = {
         "borrower_id": bid, "week": week, "unit": "same unit as the desk (thousand birr)",
         "desk_row": row.model_dump(exclude={"extra"}) if row else None,
         "signals": sig.model_dump() if sig else None,
-        "statement_last_weeks": series,
-        "file": _trim(rec.get("file"), 1800),
+        "statement_last_weeks": series or "could not be read this week",
+        "file": _trim(rec.get("file"), most),
         "settled_disagreements": [d.model_dump() for d in state.get("discrepancies", []) if d.subject_id == bid],
         "zombie_flags": [z.reason for z in state.get("zombies", []) if z.subject_id == bid],
         "neighbours": neigh, "group_members": group,
         "last_week_note": recall(ctx, "notes", bid),
-        "officer_visit": {"week": visit.get("week"), "seen": _trim(visit.get("result"), 800)} if visit else None,
+        "officer_visit": {"week": visit.get("week"), "seen": _trim(visit.get("result"), most)} if visit else None,
         "officer_reading": next((n.fields for n in state.get("notes", []) if n.subject_id == bid), None),
-        "handbook": _trim(pages.get("handbook"), 3000),
-        "closed_files": _trim(pages.get("closed-files"), 1200),
-        "market": _trim(pages.get("market"), 1200),
+        "handbook": _trim(pages.get("handbook"), most),
+        "closed_files": _trim(pages.get("closed-files"), most),
+        "market": _trim(pages.get("market"), most),
         "record_ids_you_may_cite": ids,
     }
     return case, ids

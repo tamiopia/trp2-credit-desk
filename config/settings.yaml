@@ -15,6 +15,10 @@ llm:
   retries: 3
   parallel: 4                   # borrowers judged at once
 
+judge:
+  max_record_chars: 12000       # one page or record in a borrower's case; longer ones are cut and marked. Whole
+                                # cases in practice run 01a2d239 were at most 2,715 tokens of the model's 131,072
+
 tracing:
   enabled: true                 # stays off when the keys below are not set
   public_key_env: LANGFUSE_PUBLIC_KEY

@@ -5,7 +5,8 @@ from credit_desk.schemas import ZombieFlag
 
 
 def state(**kw):
-    return {"tick": tick(), "week": 1, "desk": desk(("B01", 6000, 5200), ("B02", 4000, 1000)), "records": {}, **kw}
+    return {"tick": tick(), "week": 1, "desk": desk(("B01", 6000, 5200), ("B02", 4000, 1000)),
+            "records": {b: {"file": {"notes": "x"}} for b in ("B01", "B02")}, **kw}
 
 
 def good(user):
@@ -53,3 +54,17 @@ def test_explanation_off_leaves_schema_alone(ctx, fake_llm):
 
 def test_clean_strips_ids():
     assert clean("Paid late r2, twice.", ["r2"]) == "Paid late, twice."
+
+
+def test_the_case_shows_the_warning_signs_cites_only_what_was_read_and_cuts_nothing(ctx):
+    from conftest import desk
+    from credit_desk.judge.node import build_case
+
+    d = desk(("B01", 5000, 5200))
+    d.row("B01").weeks_over, d.row("B01").waiting, d.row("B01").security = 3, 400, "none"
+    st = {"week": 1, "desk": d, "records": {"B01": {"file": {"notes": "x"}, "statement": {"error": "refused"}}},
+          "pages": {"handbook": "h" * 5000, "closed-files": "c" * 5000, "market": {"error": "timed out"}}}
+    case, ids = build_case(st, "B01", ctx)
+    assert (case["desk_row"]["weeks_over"], case["desk_row"]["waiting"], case["desk_row"]["security"]) == (3, 400, "none")
+    assert ids == ["desk:w1", "file:B01", "page:handbook", "page:closed-files"]
+    assert len(case["handbook"]) == len(case["closed_files"]) == 5000

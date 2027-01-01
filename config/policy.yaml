@@ -15,7 +15,7 @@ cap:                          # NBE SBB/87: one borrower or connected group at m
   fallback: funds             # if capital can't be found in the desk or handbook, use 25% of desk funds
 
 statement:
-  weeks_back: 12              # closed weeks of account history read each week (the signals use the last 8)
+  weeks_back: 8               # closed weeks of account history read each week: the tool gives one to eight at a time
 
 moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit

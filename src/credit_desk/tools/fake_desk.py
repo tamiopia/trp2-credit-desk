@@ -150,6 +150,8 @@ class FakeDesk:
                 "text": f"{b['name']} is owned by {b['owner']} and sells mainly to {b['customer']}."}
 
     def _t_read_statement(self, borrower: str, from_week: int, to_week: int, **_: Any) -> dict:
+        if not 1 <= to_week - from_week + 1 <= 8:
+            raise McpError("read_statement: refused: one_to_eight_weeks", code="one_to_eight_weeks")
         n = len(self.history[borrower])         # the newest line is the last closed week: this week less one
         rows = [{"week": i - n + self.week,
                  self._k("money_in", "credits"): h["in"], self._k("money_out", "debits"): h["out"],

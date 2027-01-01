@@ -205,7 +205,7 @@ class ScriptedJudge:
         self.cases.append(user)
         row = user["desk_row"]
         before = (user.get("last_week_note") or {}).get("outlook_pct", 10.0)
-        over = row.get("weeks_over_limit") or 0
+        over = row.get("weeks_over") or 0
         late = "Late" in str(user.get("file"))
         sign = bool(user["zombie_flags"]) or late or over > 0
         out = min(95.0, before + 10) if sign else max(5.0, before - 3)
