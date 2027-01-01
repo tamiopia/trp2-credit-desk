@@ -33,7 +33,7 @@ class FakeLLM:
 @pytest.fixture
 def settings():
     s = copy.deepcopy(load_settings())
-    s["features"] = {"override_log": False, "borrower_explanation": False}
+    s["features"] = {"override_log": False, "borrower_explanation": False, "trace_reviewer": False}
     return s
 
 

@@ -27,12 +27,24 @@ def redact(obj: Any, depth: int = 0) -> Any:
     return obj
 
 
+def failures(step: dict) -> list[tuple[str, str]]:
+    """What went wrong in one step, as (part or tool, error). A failed call says which fields it sent
+    (names only). tick_done only repeats the parts' errors."""
+    if step.get("node") == "tick_done":
+        return []
+    found = [str(e) for e in step.get("errors") or []] + ([str(step["error"])] if step.get("error") else [])
+    if "args" in step:
+        found = [f"sent ({', '.join(step['args'])}): {e}" for e in found]
+    return [(str(step.get("tool") or step["node"]), e) for e in found]
+
+
 class RunLog:
     def __init__(self, root: str | Path, run_id: str):
         self.run_id = run_id
         self.dir = Path(root) / re.sub(r"[^A-Za-z0-9._-]", "_", run_id)[:120]
         self.dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self.failed: list[tuple[str, str]] | None = None   # a list only when the trace reviewer add-on is on
 
     def _dump(self, obj: Any) -> str:
         return json.dumps(redact(obj), ensure_ascii=False, default=lambda o: o.model_dump() if hasattr(o, "model_dump") else str(o))
@@ -42,7 +54,10 @@ class RunLog:
             f.write(self._dump(obj) + "\n")
 
     def step(self, node: str, **kw: Any) -> None:
-        self.append("steps.jsonl", {"t": round(time.time(), 3), "node": node, **kw})
+        step = {"t": round(time.time(), 3), "node": node, **kw}
+        self.append("steps.jsonl", step)
+        if self.failed is not None:
+            self.failed += failures(step)
 
     def write_json(self, name: str, obj: Any) -> None:
         p = self.dir / name

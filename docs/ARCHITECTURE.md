@@ -32,3 +32,4 @@ Services through `DeskContext`: `llm/client.py` (every model call, cost per call
 ## Optional add-ons (off by default)
 - Override log (`escalation/override_log.py`, `features.override_log`).
 - Borrower explanation (`judge/explain.py`, `features.borrower_explanation`).
+- Trace reviewer (`reviewer/review.py`, `features.trace_reviewer`): run by hand after a run, not a graph node.

@@ -16,7 +16,7 @@ from langgraph.store.sqlite import SqliteStore
 from .graph import build_graph, make_context, run_tick
 from .llm import LLMClient
 from .memory.node import recall, remember
-from .settings import ROOT, load_settings
+from .settings import ROOT, feature, load_settings
 from .tools import DeskTools
 from .tracing import RunLog
 
@@ -36,6 +36,8 @@ class DeskRunner:
         data = Path(data_dir or os.environ.get("CREDIT_DESK_DATA", ROOT / "data"))
         runs = Path(runs_dir or os.environ.get("CREDIT_DESK_RUNS", ROOT / "runs"))
         self.runlog = RunLog(runs, run_id)
+        if feature(self.settings, "trace_reviewer"):
+            self.runlog.failed = []
         if hasattr(tools, "runlog") and tools.runlog is None:
             tools.runlog = self.runlog
         self.tools = tools
@@ -68,7 +70,11 @@ class DeskRunner:
 
     def work(self, tick) -> dict:
         self.open()               # nothing to do once the tools are listed and the desk is open
-        out = run_tick(self.app, tick, self.ledger)
+        if self.runlog.failed is None:
+            out = run_tick(self.app, tick, self.ledger)
+        else:                     # add-on (trace reviewer): the week's trace carries the run id and the failures
+            with self.ctx.tracer.week(self.runlog.run_id, tick.week, self.runlog.failed):
+                out = run_tick(self.app, tick, self.ledger)
         self.ledger = out.get("ledger", [])[-50:]
         sent = [a for a in out.get("scheduled", []) if a.sent]
         held = out.get("escalations", [])

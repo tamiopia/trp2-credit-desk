@@ -3,6 +3,7 @@
 models:
   judge: groq:openai/gpt-oss-120b         # the main model
   notes_reader: groq:openai/gpt-oss-20b   # small model, officer visit notes only
+  reviewer: groq:openai/gpt-oss-120b      # trace reviewer add-on only
   fallback: [groq:openai/gpt-oss-20b]     # tried when the main model fails
 
 llm:
@@ -37,7 +38,14 @@ sim_hours:
 memory:
   namespace: credit_desk
 
-# Optional add-ons. Both are OFF by default, so the graded core path is the same with or without them.
+reviewer:                       # trace reviewer add-on, used only when features.trace_reviewer is on
+  weeks: 13                     # weeks in a quarter: any not finished is flagged
+  max_failures: 8               # kinds of failure shown to the model and listed
+  seeds: [1, 2, 3]              # replay bench seeds, before and with the fix
+  max_drop: 0                   # the bench passes when mean book value falls by no more than this
+
+# Optional add-ons. All are OFF by default, so the graded core path is the same with or without them.
 features:
   override_log: false           # escalation saves officer overrides to memory; replay bench reruns them
   borrower_explanation: false   # judge adds one plain sentence a borrower could read to each decision
+  trace_reviewer: false         # marks failures in the traces; `credit-desk review` drafts a fix for a person to approve

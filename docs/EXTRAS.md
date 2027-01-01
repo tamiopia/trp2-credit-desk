@@ -16,6 +16,11 @@ files hold it, and how to check it.
 | 8 | **Control-room view** | read-only page over one run: borrower cards (green, amber, red by outlook), week slider, why each decision with its records, checks that changed a move, moves held for review, funds in use | separate command; reads files only, writes one HTML file | `scripts/control_room.py` | `python scripts/control_room.py runs/<run_id>`, open `runs/<run_id>/control-room.html`; `pytest tests/test_scripts.py` |
 | 9 | **Run summary** | a run's decisions week by week, outlooks beside what happened, Brier score, model cost: the raw material for runs/ and RESULTS.md | separate command | `scripts/run_summary.py` | `python scripts/run_summary.py runs/<run_id>` |
 | 10 | **ATIF summary** | the agent-builder guide's script, to read a run's ATIF export if the run page offers one | separate command | `scripts/atif_summary.py` | `python scripts/atif_summary.py run.atif.json` |
+| 11 | **Trace reviewer** | after a run: lists what failed, most important first, and drafts one fix. A person approves it, then the replay bench checks it; a person puts it in. It never changes the desk | `features.trace_reviewer` (off). Turn it on before a run, with the Langfuse keys set, so the traces carry the run id and the failures; without them it reads the run folder | `src/credit_desk/reviewer/review.py`, `config/prompts/reviewer.md`, `reviewer` in `config/settings.yaml` | `credit-desk review runs/<run_id>`, read `REVIEW.md`, then `--approve "<name>"`; `pytest tests/reviewer` |
+
+The trace reviewer's limits: its fix is a model's draft, so check the cause before approving. The bench runs
+without a model or the relay, so "bench passed" only means the fix did no harm there: a fix to a prompt, a
+tool call or the relay also needs a practice run. Langfuse can take up to 15 minutes to show a run.
 
 Nothing here changes the graded path when it is off. `tests/test_graph.py` checks that the core
 path is the same with the add-ons off.

@@ -36,6 +36,27 @@ class Tracer:
         with self._lf.start_as_current_span(name=name, input=input) as s:
             yield s
 
+    @property
+    def api(self) -> Any:
+        """Langfuse's read API, or None when tracing is off."""
+        return self._lf.api if self._lf is not None else None
+
+    @contextlib.contextmanager
+    def week(self, run_id: str, week: int | None, failed: list[tuple[str, str]]) -> Iterator[None]:
+        """Add-on (trace reviewer): one trace for the week under the run's id, with its failures marked."""
+        if self._lf is None:
+            yield
+            return
+        from langfuse import propagate_attributes
+
+        name = f"week {week}" if week is not None else "valuation"
+        with self._lf.start_as_current_span(name=name), propagate_attributes(session_id=run_id, trace_name=name):
+            yield
+            for part, error in failed:
+                with self._lf.start_as_current_span(name=part, level="ERROR", status_message=error[:500]):
+                    pass
+        failed.clear()
+
     def log_costs(self, costs: list[CallCost]) -> None:
         if self._lf is None:
             return

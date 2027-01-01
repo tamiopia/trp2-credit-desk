@@ -5,6 +5,7 @@
   credit-desk graph                       print the graph (Mermaid)
   credit-desk preflight                   before a run: env vars, config, one tiny model call, relay
   credit-desk check-tools runs/<id>       after the first run: the run's tools beside the desk's calls
+  credit-desk review runs/<id>            add-on, off by default: failures in the traces and one drafted fix
 """
 from __future__ import annotations
 
@@ -58,7 +59,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("preflight")
     ct = sub.add_parser("check-tools")
     ct.add_argument("run", help="runs/<run_id> (its tools-list.json) or a tools-list.json file")
+    rv = sub.add_parser("review")
+    rv.add_argument("run", help="runs/<run_id> of a run that has ended")
+    rv.add_argument("--approve", metavar="NAME", help="a person approves the drafted fix; the replay bench then checks it")
     args = ap.parse_args(argv)
+    if args.cmd == "review":
+        from .reviewer import main as review_main
+
+        return review_main(args.run, args.approve)
     if args.cmd == "preflight":
         from .preflight import preflight
 
