@@ -17,6 +17,11 @@ from collections import defaultdict
 from pathlib import Path
 
 
+def count(v) -> int:
+    """Runs before Jan 1 hid token counts as if they were secrets: those count as 0."""
+    return v if isinstance(v, int) else 0
+
+
 def load(p: Path):
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
@@ -74,8 +79,8 @@ def main() -> int:
             c = json.loads(line)
             k = cost[c["part"]]
             k[0] += 1
-            k[1] += c.get("tokens_in", 0)
-            k[2] += c.get("tokens_out", 0)
+            k[1] += count(c.get("tokens_in"))
+            k[2] += count(c.get("tokens_out"))
             k[3] += c.get("cost_usd", 0.0)
         lines.append("## Model cost")
         for part, (n, tin, tout, usd) in sorted(cost.items()):

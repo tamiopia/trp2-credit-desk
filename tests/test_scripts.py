@@ -32,3 +32,19 @@ def test_check_tools_survives_odd_characters_through_a_windows_pipe(tmp_path):
     out = r.stdout.decode("utf-8")
     assert "Traceback" not in r.stderr.decode("utf-8", "replace")
     assert "\u2192" in out and "MISSING" in out
+
+
+def test_token_counts_are_kept_and_secrets_are_not(tmp_path):
+    import json
+
+    from credit_desk.tracing import RunLog
+
+    log = RunLog(tmp_path, "r")
+    log.append("cost.jsonl", {"week": 1, "part": "judge", "model": "m", "tokens_in": 120, "tokens_out": 30, "cost_usd": 0.001,
+                              "operator_token": "s3cret", "api_key": "k"})
+    log.append("cost.jsonl", {"week": 1, "part": "judge", "model": "m", "tokens_in": "<redacted>", "tokens_out": "<redacted>", "cost_usd": 0.001})
+    row = json.loads((log.dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert (row["tokens_in"], row["tokens_out"]) == (120, 30)
+    assert row["operator_token"] == row["api_key"] == "<redacted>"
+    s = subprocess.run([sys.executable, str(ROOT / "scripts/run_summary.py"), str(log.dir)], capture_output=True, text=True, check=True)
+    assert "120 in / 30 out tokens" in s.stdout

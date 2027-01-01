@@ -88,8 +88,11 @@ tool arguments from tools/list, but check each:
    and what carries over.
 
 ## 5. What is still open
-- Real shapes of the desk's records and of credit_file_outlook (section 3).
-- The bank's capital for the cap (section 3).
+- First practice run (Jan 1, 01a2d02b): score 0, every answer `deferred`. The causes found are fixed
+  (RESULTS.md, Jan 1 rows) but no run has been made since. Check first in the next one: `deliver`
+  answers `handled`, and `weeks_seen` in `week-01/facts.json` is over 0 (no real statement seen yet).
+- The desk starts that run over its funds, so the allocator frees unused headroom of the weakest
+  borrowers, down to what they have drawn. Watch whether that pushes any of them over their limit.
 - `CREDIT_POLICY.md` is a draft of what the code does: Tamagn writes the final one himself.
 - `RESULTS.md` and `runs/` fill in from real runs.
 - Langfuse: set the keys to see traces; `cost.jsonl` works without them.

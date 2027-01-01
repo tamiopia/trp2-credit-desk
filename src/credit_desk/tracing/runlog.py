@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-SECRET = re.compile(r"token|secret|password|api_key|authorization", re.I)
+SECRET = re.compile(r"token(?!s_(in|out)$)|secret|password|api_key|authorization", re.I)
 
 
 def redact(obj: Any, depth: int = 0) -> Any:
