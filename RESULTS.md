@@ -2,13 +2,40 @@
 
 (Fill from real runs. Each figure needs a file in runs/ behind it.)
 
-## The general agent's quarter beside ours
-The brief's general agent scored 28 on its quarter. Our run: `runs/<run_id>/` (score: ...).
-Decisions that separate them: ...
+> DRAFT sections below (the runs list, the general agent and the two costliest decisions) were
+> written on Jan 2 from the Sim Hours debriefs of the five practice runs. Check them, and add the
+> graded runs, before submitting.
 
-## The two decisions that cost our desk the most
-1. ...
-2. ...
+## Runs so far
+| Run | When (EAT) | Code | Score | What the run showed |
+|-----|-----------|------|-------|---------------------|
+| [01a2d02b](runs/01a2d02b-b98c-771d-8fe7-1d4d8ba08302/README.md) | Jan 1, 10:34 AM | likely `48b758a` | 0 (0 of 14) | Statement reads never reached the desk, answers deferred, weeks worked late |
+| [01a2d1c7](runs/01a2d1c7-5ef3-74f4-9269-10050f1c2fc4/README.md) | Jan 1, 6:03 PM | likely `8b95bf6` | 0 (0 of 14) | Every message got the last run's stored answer; only the desk was opened |
+| [01a2d239](runs/01a2d239-b409-7575-a262-6bb1ce590bcc/README.md) | Jan 1, 8:08 PM | `7f990cb` | 0 (0 of 14) | All statement reads refused; 10 security requests; 7 stopped, 1 left |
+| [01a2d2a4](runs/01a2d2a4-a7d5-7671-bea2-e137f1ebd1bb/README.md) | Jan 1, 10:05 PM | `6bd17dc` | 0 (0 of 14) | Week 1 lost to `desk_not_open`; over funds weeks 5 to 13; 3 stopped |
+| [01a2d2e8](runs/01a2d2e8-9780-772f-b620-c227e477c237/README.md) | Jan 1, 11:19 PM | `685d734` | 0 (0 of 14) | All weeks worked, no errors; 6 stopped, the same 6 asked for security |
+| graded 1 | | | | |
+| graded 2 | | | | |
+
+## The general agent's quarter beside ours
+The brief's general agent scored 28 on its quarter. Our practice runs all scored 0, so on practice
+it is ahead of us. Our graded run: `runs/<run_id>/` (score: ...).
+Decisions that separate them: fill after the graded run. On practice, the clearest difference to
+look for is security: in run 01a2d2e8 every borrower we asked for security stopped trading.
+
+## The two decisions that cost our desk the most (DRAFT, from run 01a2d2e8)
+1. **Week 1 cuts to two borrowers that then failed.** B09 was cut from 7,153 to 5,081 and B02 from
+   7,153 to 5,412 in week 1, when the desk page showed the desk over its funds. Both were over their
+   limits by week 4 and both stopped in week 7 after five weeks over; the later raises came a step
+   at a time and never got them back under. Evidence: `runs/01a2d2e8-.../README.md`, weeks CD-W01
+   to CD-W07. What would reverse it: a run where such a borrower keeps its limit and still stops.
+2. **Security requests.** Six borrowers were asked (weeks 2, 6 and 10) and all six stopped; no
+   other borrower did. Each request is also a harsh step that trims the funds. The same pattern is
+   in 01a2d239 (seven of ten asked stopped, one left the bank the week it was asked) and 01a2d2a4
+   (both borrowers asked and later stopped). A read-only check on 01a2d2a4 and 01a2d239 found
+   customer payments fell by about 29% for about five weeks after a request. Against this: the desk
+   asked the weakest borrowers, so some may have stopped anyway. What would reverse it: a run where
+   borrowers with the same signs, not asked, stop just as often.
 
 ## Changes, with the runs before and after
 | Change | Why (which run and decision) | Runs before | Runs after | Holds for one quarter or carries over |
