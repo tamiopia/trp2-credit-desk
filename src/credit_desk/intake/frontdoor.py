@@ -4,7 +4,8 @@ deliver only checks the tick ledger and queues the tick, then answers; a worker 
 week (Week 2 lesson: runs were lost because the endpoint answered too slowly). It waits for the week
 until shortly before the message's own deadline, so most answers say "handled". A week still in the
 queue when a newer tick arrives is dropped: the desk has moved on, and the newer tick works it as it is.
-A repeat of start_session, deliver or stop gets its first answer back and does nothing new.
+A repeat of start_session, deliver or stop gets its first answer back and does nothing new. Every run
+uses the same week ids, so answers are kept per run: a new run never gets an earlier run's answer.
 
 The transport is the Week 3 relay worker (connects out, polls the relay inbox), see relay.py.
 """
@@ -23,6 +24,7 @@ from typing import Any
 
 from .. import __version__
 from ..schemas import RawEvent, TickInput
+from .relay import log
 
 FINAL_WORDS = re.compile(r"valu|final|quarter[_ .-]?(over|closed|end)|closed|ended", re.I)
 FINAL_ID = re.compile(r"(^|[-_.:])(end|final|valuation)$", re.I)     # e.g. an id that ends in "-END"
@@ -97,7 +99,7 @@ class FrontDoor:
         self.runner = None
         self._describe: dict | None = None
         self.session: dict = self.answers.get("session:current") or {}
-        self.q: "queue.Queue[TickInput]" = queue.Queue()
+        self.q: "queue.Queue[tuple[str, TickInput]]" = queue.Queue()
         self.done: dict[str, dict] = {}
         self.busy = False
         self.killed = False
@@ -109,19 +111,20 @@ class FrontDoor:
     # ----------------------------------------------------------------- worker
     def _worker(self) -> None:
         while True:
-            tick = self.q.get()
+            rid, tick = self.q.get()
             self.busy = True
             while not self.q.empty():
-                self.done[tick.tick_id] = {"summary": "not worked: a newer week arrived first"}
+                self.done[f"{rid}:{tick.tick_id}"] = {"summary": "not worked: a newer week arrived first"}
                 log_skip = getattr(getattr(self.runner, "runlog", None), "step", None)
                 if log_skip:
                     log_skip("tick_superseded", tick_id=tick.tick_id, week=tick.week)
-                tick = self.q.get()
+                rid, tick = self.q.get()
             try:
-                res = self.runner.work(tick) if self.runner and not self.killed else {"summary": "no session"}
+                live = self.runner and not self.killed and rid == self.session.get("run_id")
+                res = self.runner.work(tick) if live else {"summary": "no session"}
             except Exception as e:  # always finish the item; the error is in the answer and the run log
                 res = {"summary": f"error: {str(e)[:200]}"}
-            self.done[tick.tick_id] = res
+            self.done[f"{rid}:{tick.tick_id}"] = res
             self.busy = False
 
     def _make_runner(self, sess: dict) -> None:
@@ -164,10 +167,13 @@ class FrontDoor:
 
     def deliver(self, args: dict) -> dict:
         tick = tick_from(args)
-        first = self.answers.get(f"deliver:{tick.tick_id}")
+        rid = str(self.session.get("run_id") or "")
+        key = f"{rid}:{tick.tick_id}"
+        first = self.answers.get(f"deliver:{key}")
         if first:
+            log(f"deliver {tick.tick_id}: answered from store ({first.get('status')}), not worked again")
             return first
-        self.q.put(tick)
+        self.q.put((rid, tick))
         ans = {"event_id": tick.tick_id, "status": "accepted", "summary": f"tick for week {tick.week or '?'} queued"}
         from ..settings import load_settings
 
@@ -180,13 +186,13 @@ class FrontDoor:
         if dl:
             wait = max(0.5, dl / 1000.0 - time.time() - float(cfg.get("reply_margin_s", 15)))
         t0 = time.time()
-        while time.time() - t0 < wait and tick.tick_id not in self.done:
+        while time.time() - t0 < wait and key not in self.done:
             time.sleep(0.1)
-        if tick.tick_id in self.done:
-            ans = {"event_id": tick.tick_id, "status": "handled", "summary": str(self.done[tick.tick_id].get("summary", ""))[:300]}
+        if key in self.done:
+            ans = {"event_id": tick.tick_id, "status": "handled", "summary": str(self.done[key].get("summary", ""))[:300]}
         else:
             ans = {"event_id": tick.tick_id, "status": "deferred", "summary": "still working on the week; kept"}
-        return self.answers.put(f"deliver:{tick.tick_id}", ans)
+        return self.answers.put(f"deliver:{key}", ans)
 
     def status(self, args: dict | None = None) -> dict:
         state = "stopped" if self.killed else ("working" if self.busy or not self.q.empty() else "idle")
@@ -194,13 +200,16 @@ class FrontDoor:
 
     def stop(self, args: dict | None = None) -> dict:
         sid = str((args or {}).get("stop_id") or "")
-        if sid and self.answers.get(f"stop:{sid}"):
-            return self.answers.get(f"stop:{sid}")
+        key = f"stop:{self.session.get('run_id') or ''}:{sid}"
+        first = self.answers.get(key) if sid else None
+        if first:
+            log(f"stop {sid}: answered from store")
+            return first
         self.killed = True
         if self.runner and hasattr(self.runner, "close"):
             self.runner.close()
         ans = {"stopped": True, "open_actions": self.q.qsize()}
-        return self.answers.put(f"stop:{sid}", ans) if sid else ans
+        return self.answers.put(key, ans) if sid else ans
 
     def call(self, tool: str, args: dict | None) -> dict:
         args = dict(args or {})

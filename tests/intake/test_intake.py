@@ -144,3 +144,45 @@ def test_the_end_message_records_the_valuation_and_moves_nothing(tmp_path: Path)
     assert a["status"] == "handled" and a["summary"] == "valuation recorded"
     assert len(json.loads((tmp_path / "r" / "r1" / "valuation.json").read_text(encoding="utf-8"))["borrowers"]) == 10
     assert {c[0] for c in desk.calls} == {"open_desk", "read_desk"}
+
+
+def test_a_new_run_with_the_same_week_ids_is_worked_not_answered_from_the_run_before(tmp_path: Path):
+    """Practice run 01a2d1c7: every run sends the same ids, so the whole quarter got the last run's answers."""
+    desks = {"r1": SlowDesk(0), "r2": SlowDesk(0)}
+    for restart in (False, True):                                # the same process, and a desk started again
+        fd = FrontDoor(tmp_path / str(restart), desk_factory=lambda rid, url, tok: desks[rid])
+        for rid in desks:
+            desks[rid].worked.clear()
+            if restart:
+                fd = FrontDoor(tmp_path / str(restart), desk_factory=lambda rid, url, tok: desks[rid])
+            fd.call("start_session", {"run_id": rid, "world": {"mcp_url": "https://x", "operator_token": "t"}})
+            for _ in range(2):                                   # a repeat within the run is still answered once
+                assert fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}})["status"] == "handled"
+        assert desks["r1"].worked == desks["r2"].worked == [1]
+
+
+def test_a_stop_is_kept_per_run_and_a_stored_answer_is_logged(tmp_path: Path, capsys):
+    fd = FrontDoor(tmp_path, desk_factory=lambda rid, url, tok: SlowDesk(0))
+    for rid in ("r1", "r2"):
+        fd.call("start_session", {"run_id": rid, "world": {"mcp_url": "https://x", "operator_token": "t"}})
+        assert not fd.killed
+        fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}})
+        assert "answered from store" not in capsys.readouterr().out
+        fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}})
+        assert "deliver W01: answered from store (handled)" in capsys.readouterr().out
+        fd.call("stop", {"stop_id": "s1"})
+        assert fd.killed                                         # the second run's stop really stops it
+
+
+def test_a_week_queued_by_the_run_before_is_not_worked_in_the_new_run(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CREDIT_DESK_DELIVER_WAIT_S", "0")
+    desks = {"r1": SlowDesk(0.5), "r2": SlowDesk(0)}
+    fd = FrontDoor(tmp_path, desk_factory=lambda rid, url, tok: desks[rid])
+    session = lambda rid: fd.call("start_session", {"run_id": rid, "world": {"mcp_url": "https://x", "operator_token": "t"}})  # noqa: E731
+    session("r1")
+    fd.call("deliver", {"event_id": "W01", "payload": {"week": 1}})
+    time.sleep(0.1)                                              # r1 is working week 1
+    fd.call("deliver", {"event_id": "W02", "payload": {"week": 2}})
+    session("r2")
+    time.sleep(1)
+    assert desks["r1"].worked == [1] and desks["r2"].worked == []
