@@ -47,6 +47,7 @@ class DeskSnapshot(BaseModel):
     week: int | None = None
     funds: float | None = None
     capital: float | None = None       # the bank's capital, when the desk or handbook gives it
+    borrower_cap: float | None = None  # the most for one borrower or group, when the desk gives the figure itself
     borrowers: list[BorrowerRow] = Field(default_factory=list)
     record_id: str = "desk"
     raw: Any = None

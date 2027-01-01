@@ -40,6 +40,23 @@ SYNONYMS: dict[str, list[str]] = {
 }
 
 
+class Refused(McpError):
+    """The call reached the tool and the tool said no: sending it again won't change that."""
+
+
+def unwrap(name: str, out: Any) -> Any:
+    """The run answers {ok, data: {status, response}, error}: give the parts the response itself. A call
+    that got through but was refused (status "error") is an error here too, so no part counts it as done."""
+    data = out.get("data") if isinstance(out, dict) else None
+    if not isinstance(data, dict) or "response" not in data:
+        return out
+    resp = data["response"]
+    if data.get("status") == "error":
+        code = resp.get("error") if isinstance(resp, dict) else resp
+        raise Refused(f"{name}: refused: {code}", code=str(code or "refused"))
+    return resp
+
+
 def _norm(s: str) -> str:
     return s.lower().replace("-", "_")
 
@@ -121,8 +138,9 @@ class DeskTools:
             t0 = time.time()
             try:
                 out = self.client.call(name, args, resend=logical not in WRITES)
+                answer = unwrap(name, out)
                 self._log("tool", tool=name, args=args, ok=True, ms=int((time.time() - t0) * 1000), result=out)
-                return out
+                return answer
             except Unauthorized as e:
                 self.stopped = True
                 self._log("tool", tool=name, args=args, ok=False, error=str(e))
@@ -133,7 +151,7 @@ class DeskTools:
                 if e.code == "run_ended":           # like a 401: the run is over, nothing more is sent
                     self.stopped = True
                     raise Unauthorized("the run has ended") from e
-                if e.code in FINAL_CODES:
+                if e.code in FINAL_CODES or isinstance(e, Refused):
                     raise
                 time.sleep(0.5 * (2 ** i))
         raise McpError(str(last))

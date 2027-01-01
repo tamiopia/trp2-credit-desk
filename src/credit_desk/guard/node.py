@@ -5,7 +5,8 @@ reading one screen is one check). Rules and numbers come from config/policy.yaml
   G-MOVE   a raise is at most max_raise_pct of the old limit in one week
   G-HARSH  a limit below drawn and more than 3% under the old limit is a harsh step: corrected to
            the drawn amount unless the judge's outlook is at least harsh_ok_outlook_pct
-  G-CAP    one borrower's exposure (limit or drawn, higher) at most cap_pct of capital
+  G-CAP    one borrower's exposure (limit or drawn, higher) at most the desk page's own figure for one
+           borrower or group, else cap_pct of capital
   G-GROUP  the same cap for a group of borrowers with the same owners, counted together
   G-FUNDS  total funds in use at most the desk's funds
 
@@ -20,6 +21,8 @@ from ..state import DeskContext, DeskState
 def cap_amount(desk, policy: dict) -> tuple[float | None, str]:
     cfg = policy.get("cap") or {}
     pct = float(cfg.get("pct", 25.0)) / 100.0
+    if desk.borrower_cap:
+        return desk.borrower_cap, "the desk page's limit for one borrower or group"
     if desk.capital:
         return desk.capital * pct, f"{cfg.get('pct', 25)}% of capital {desk.capital:.0f}"
     if (cfg.get("fallback") or "funds") == "funds" and desk.funds:

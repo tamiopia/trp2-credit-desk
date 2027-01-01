@@ -5,7 +5,7 @@ funds:
   reserve_pct: 2              # keep this share of the desk's funds unused
 
 cap:                          # NBE SBB/87: one borrower or connected group at most 25% of capital
-  pct: 25
+  pct: 25                     # used only when the desk page doesn't give the figure itself
   fallback: funds             # if capital can't be found in the desk or handbook, use 25% of desk funds
 
 statement:

@@ -1,7 +1,8 @@
 """Chain engine and groups.
 
 From each borrower's file it finds who owns it and who it sells to. Two borrowers with an owner in
-common are one group (the central bank's cap counts them together). A borrower named as another's
+common, or the same group named in their files, are one group (the central bank's cap counts them
+together). A borrower named as another's
 customer is a trade link: if one can't pay, the other is hit (Kiyotaki and Moore). Outside payers
 shared by several borrowers are links too. Field names are found by shape (owner/customer words).
 """
@@ -14,7 +15,7 @@ from typing import Any
 from ..schemas import ChainLink, Group
 from ..state import DeskContext, DeskState
 
-OWNER_WORDS = ("owner", "shareholder", "director", "proprietor", "partner")
+OWNER_WORDS = ("owner", "group", "shareholder", "director", "proprietor", "partner")
 TRADE_WORDS = ("customer", "buyer", "payer", "client", "sells_to", "debtor", "supplier")
 
 

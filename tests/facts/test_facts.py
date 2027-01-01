@@ -28,3 +28,46 @@ def test_notes_reader_keeps_only_fixed_fields_and_given_ids(ctx, fake_llm):
 def test_notes_reader_without_model_makes_no_call(ctx):
     reading, cost = read_note(ev("n1", kind="visit_note", text="x"), ctx)
     assert reading.fields == {} and cost is None
+
+
+def _wrapped(response, status="ok"):
+    return {"ok": True, "data": {"status": status, "replayed": False, "response": response, "tool": "t"}, "error": None, "grade": None}
+
+
+def test_the_runs_own_answer_shape_gives_week_funds_cap_and_group(ctx):
+    """The envelope and field names of the first practice run, with made-up borrowers and figures."""
+    from conftest import tick
+    from credit_desk.chains import node as chains_node
+    from credit_desk.facts.node import node as facts_node
+    from credit_desk.guard.node import cap_amount
+    from credit_desk.tools import DeskTools
+
+    rows = [{"id": f"B0{i}", "name": f"Shop {i}", "limit": 1000, "drawn": 900, "weeks_over_limit": 0, "security": "none",
+             "group": g, "status": "trading"} for i, g in ((1, ""), (2, "X family"), (3, "X family"))]
+    answers = {
+        "credit_read_desk": {"borrowers": rows, "events": [], "funds": 2900, "one_borrower_or_group_limit": 1500, "open": True,
+                             "unallocated": -100, "week": 4},
+        "credit_read_page": {"text": "Each open limit uses the funds of the desk."},
+        "credit_read_statement": {"rows": []},
+    }
+    tools = DeskTools("http://127.0.0.1:1/mcp", "t")
+    tools.client.call = lambda name, args, **kw: _wrapped(answers.get(name) or next(r for r in rows if r["id"] == args["borrower"]))
+    ctx.tools = tools
+    out = facts_node({"tick": tick("t", 2)}, ctx)
+    d = out["desk"]
+    assert (out["week"], d.week, d.funds, d.record_id) == (4, 4, 2900, "desk:w4")
+    assert cap_amount(d, ctx.policy)[0] == 1500
+    assert [g.members for g in chains_node(out, ctx)["groups"]] == [["B02", "B03"]]
+
+
+def test_a_refused_move_is_an_error_and_is_sent_once():
+    from credit_desk.tools import DeskTools
+    from credit_desk.tools.mcp import McpError
+
+    tools, sent = DeskTools("http://127.0.0.1:1/mcp", "t"), []
+    tools.client.call = lambda name, args, **kw: sent.append(name) or _wrapped({"error": "file_closed"}, status="error")
+    for logical, kw in (("set_limit", {"borrower": "B01", "limit": 5, "reason": "r"}), ("read_file", {"borrower": "B01"})):
+        sent.clear()
+        with pytest.raises(McpError, match="file_closed"):
+            tools.call(logical, **kw)
+        assert len(sent) == 1
