@@ -52,9 +52,9 @@ Known grader pitfalls (staff answers in #all-tenx-support, Dec 25 and 26, Week 3
   case scored wrong_outcome. The desk's replies carry no numbers with decimals; a test checks this.
 - `status` must be handled, accepted, deferred or ignored, and the reply must carry the event_id sent.
 - A case is judged on the deliver reply and the world after the run together.
-- On Dec 31 a classmate reported every Credit Desk practice case as wrong_outcome with all ticks
-  handled; no staff answer yet. If our first practice run shows the same, ask in #all-tenx-support
-  before changing the desk.
+- `wrong_outcome` on every case doesn't mean the reply is badly formed. The grader compares the value of the
+  loan book with what a careful desk would make of the same borrowers, "not the text of your reply" (lead tutor,
+  #all-tenx-support, Jan 1). Weeks are linked, and the costly thing is a borrower that stops trading.
 
 Repository visibility (lead tutor, #all-tenx-support, Dec 31): keep it public when you submit, so
 the grader can open it; it may be private until then. The rule is about not handing your policy
@@ -62,11 +62,20 @@ or graded runs to other trainees.
 
 ## After practice run 01a2d239 (Jan 1, score 0): what changed
 The fixes are in RESULTS.md, one row each. Look at these in the next run, they haven't met a real run yet:
-- `week-02/facts.json`: `weeks_seen` is 8 or more and the trends are filled. No run has returned a statement so far,
-  so its real shape is unknown.
 - `rules.json`: each rule says `handbook`, `tool` or `refusal`. `config` means the wording wasn't recognised.
 - The week's summary in the log counts refused reads as errors now.
 - Before and after a change: `python -m replay.scenarios --label <change>` (made-up books, one per kind of failure).
+
+## After practice run 01a2d2a4 (Jan 1, score 0): what changed
+Statements came back but weren't understood, week 1 was refused, the desk was over its funds from week 5 to 13, and
+three borrowers stopped. Four fixes followed (last four rows of RESULTS.md). In the next run, check:
+- `week-01/facts.json`: `weeks_seen` is over 0 and `need_path` is filled for each borrower still trading. A
+  statement row is one text, `week|in or out|other party|amount`.
+- Week 1 answers `handled`. If the books open late, the log shows the wait.
+- Week 1 makes more calls than before, to read last year's weeks: look at how long `deliver` takes (limit 120 s).
+- `week-NN/allocator.json`: `in_use_after` is no more than `funds`, and `need` beside what was really drawn later.
+- From week 10: sound borrowers' limits move towards their need up to the valuation.
+- `rules.json`: the `quarter.*` rules say `handbook`.
 
 ## 3. Checks for the FIRST practice run (the real data shapes are not known yet)
 Start with `credit-desk check-tools runs/<id>`: it lists the run's tools beside what the desk sends
@@ -96,11 +105,8 @@ tool arguments from tools/list, but check each:
    and what carries over.
 
 ## 5. What is still open
-- First practice run (Jan 1, 01a2d02b): score 0, every answer `deferred`. The causes found are fixed
-  (RESULTS.md, Jan 1 rows) but no run has been made since. Check first in the next one: `deliver`
-  answers `handled`, and `weeks_seen` in `week-01/facts.json` is over 0 (no real statement seen yet).
-- The desk starts that run over its funds, so the allocator frees unused headroom of the weakest
-  borrowers, down to what they have drawn. Watch whether that pushes any of them over their limit.
+- No run has scored above 0 yet (4 practice runs on Jan 1). The last four fixes are tested on made-up books and
+  saved answers only. Don't use a graded attempt until a practice run scores above 0.
 - `CREDIT_POLICY.md` is a draft of what the code does: Tamagn writes the final one himself.
 - `RESULTS.md` and `runs/` fill in from real runs.
 - Langfuse: set the keys to see traces; `cost.jsonl` works without them.
