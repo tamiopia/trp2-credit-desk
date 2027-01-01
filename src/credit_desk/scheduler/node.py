@@ -1,7 +1,7 @@
 """Scheduler: sends the week's moves, each once.
 
 Order: limits that go down first (they free funds), then the rest; security where the judge asked
-and none is registered yet, at most the harsh steps left in the four-week window; two officer visits to the borrowers where a visit could change the
+of a weak borrower (risk.py) and none is registered yet, at most the harsh steps left in the window; two officer visits to the borrowers where a visit could change the
 call most (not visited in the last two weeks); outlooks in the weeks set in policy.yaml.
 A limit that stays as it is isn't sent, and nothing goes to a borrower that stopped trading: the
 run closes its file, and each call costs time the week doesn't have.
@@ -14,7 +14,7 @@ import hashlib
 from typing import Any
 
 from ..memory.node import recall, remember
-from ..risk import closed, harsh_left
+from ..risk import closed, harsh_left, standing
 from ..schemas import ScheduledAction
 from ..state import DeskContext, DeskState
 from ..tools.mcp import Unauthorized
@@ -57,11 +57,10 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         limits.append((amount - (old or 0.0), ScheduledAction(
             action_id=f"{tick}:set_limit:{v.subject_id}", subject_id=v.subject_id, action="set_limit", run_at_tick=tick,
             idempotency_key=idempotency_key(tick, "set_limit", v.subject_id), amount=float(amount), reason=reason[:500],
-            harsh=harsh_cut(row, amount, ctx))))
+            harsh=harsh_cut(row, amount, ctx), args={"from": old, "standing": standing(row, j.outlook_pct if j else 0.0, ctx)})))
     acts += [a for _, a in sorted(limits, key=lambda x: x[0])]          # cuts first
     steps = harsh_left(ctx, week) - sum(1 for _, a in limits if harsh_cut(desk.row(a.subject_id), a.amount, ctx))
-    least = float((ctx.policy.get("moves") or {}).get("security_min_outlook_pct", 25))
-    ask = [bid for bid, j in js.items() if j.ask_security and j.outlook_pct >= least and not closed(desk.row(bid))
+    ask = [bid for bid, j in js.items() if j.ask_security and standing(desk.row(bid), j.outlook_pct, ctx) == "weak"
            and not secured(desk.row(bid)) and not recall(ctx, "security", bid)]
     ask.sort(key=lambda b: -js[b].outlook_pct * (desk.row(b).drawn or 0.0))      # where most could be lost
     for bid in ask[:max(0, steps)]:
@@ -116,6 +115,11 @@ def send(act: ScheduledAction, ctx: DeskContext) -> ScheduledAction:
         ctx.store.delete((ctx.settings.get("memory", {}).get("namespace", "credit_desk"), "scheduled"), act.idempotency_key)
         return act
     remember(ctx, "scheduled", act.idempotency_key, {"state": "sent", **act.model_dump(exclude={"result"})})
+    if act.action == "set_limit" and (act.args.get("from") or 0) > (act.amount or 0):
+        was = recall(ctx, "cuts", act.subject_id)        # a second cut keeps the limit from before the first
+        first = was["from"] if was and was["standing"] == "healthy" == act.args["standing"] else act.args["from"]
+        remember(ctx, "cuts", act.subject_id, {"week": int(act.run_at_tick[1:]), "from": max(first, act.args["from"]),
+                                               "standing": act.args["standing"]})
     if act.harsh:
         remember(ctx, "harsh", act.idempotency_key, {"week": int(act.run_at_tick[1:])})
     if act.action == "ask_security":

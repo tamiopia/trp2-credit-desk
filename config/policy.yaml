@@ -5,9 +5,10 @@ funds:
   reserve_pct: 2              # raises leave this share of the desk's funds unused; it never causes a cut
 
 allocation:                   # who gives way when money is short: the riskiest first, healthy borrowers last
-  risky_outlook_pct: 40       # an outlook at or above this is weak, as is any week over the limit or supplier waiting
+  risky_outlook_pct: 35       # an outlook at or above this is weak, as is any week over the limit or supplier waiting
   healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
   healthy_opening_pct: 15     # ...or plus this share of its first limit, if that is more
+  squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
   weak_buffer_pct: 5          # a weak borrower keeps what it has drawn plus this
 
 cap:                          # NBE SBB/87: one borrower or connected group at most 25% of capital
@@ -21,10 +22,8 @@ moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit
   harsh_step_pct: 3           # brief: below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
-
   harsh_max: 2                # handbook: each harsh step after the second...
   harsh_window_weeks: 4       # ...within four weeks trims the desk's funds, so the desk takes no more than that
-  security_min_outlook_pct: 25   # security is a harsh step too: not asked of a borrower below this outlook
 
 outlook:
   weeks: [2, 6, 10]           # file outlooks at the close of these weeks

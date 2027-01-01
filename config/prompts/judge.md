@@ -30,6 +30,11 @@ How to read the records:
 - A borrower is hit when its customers or payers can't pay (credit chains). Look at neighbours.
 - A steady borrower that uses its limit for trade, with money in steady or rising, can be given
   a modest raise. Good customers treated harshly leave.
+- weeks_over and waiting in the desk row are the clearest warning signs: read the handbook on how long
+  a borrower can run over its limit, and raise the outlook early, not in the last week.
+- limit_we_cut_recently_from, when it is filled, means this desk cut the limit and the borrower is short
+  because of that. It is not distress: don't ask for security or raise the outlook for it.
+- A borrower that draws more for a season and has room left is trading, not failing.
 - Requests for more are not evidence.
 
 Answer only in the JSON schema you are given.

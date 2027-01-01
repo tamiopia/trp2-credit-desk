@@ -3,7 +3,7 @@
 One place for it, so the allocator, guard, scheduler and judge can't disagree about who is healthy.
   closed   stopped trading, or left the bank
   weak     over its limit, keeping suppliers waiting, or an outlook at or above risky_outlook_pct
-  healthy  the rest
+  healthy  the rest, and one we squeezed: it is short only because the desk cut its limit
 """
 from __future__ import annotations
 
@@ -27,10 +27,26 @@ def closed(row: Any) -> bool:
     return stopped(row) or left(row)
 
 
+def squeezed(row: Any, ctx: DeskContext) -> float | None:
+    """The limit a borrower had before we cut it, when that cut explains the pressure it is under:
+    it was healthy then, the cut is recent, and all it needs now would have fitted the old limit."""
+    from .memory.node import recall
+
+    cut = recall(ctx, "cuts", row.borrower_id) if row and not closed(row) else None
+    if not cut or cut.get("standing") != "healthy":
+        return None
+    weeks = int((ctx.policy.get("allocation") or {}).get("squeeze_weeks", 8))
+    if (ctx.extras.get("week") or 0) - int(cut["week"]) > weeks or (row.limit or 0) >= cut["from"]:
+        return None
+    return float(cut["from"]) if (row.drawn or 0) + (row.waiting or 0) <= cut["from"] else None
+
+
 def standing(row: Any, outlook: float, ctx: DeskContext) -> str:
     if closed(row):
         return "closed"
-    risky = float((ctx.policy.get("allocation") or {}).get("risky_outlook_pct", 40))
+    if squeezed(row, ctx):
+        return "healthy"
+    risky = float((ctx.policy.get("allocation") or {}).get("risky_outlook_pct", 35))
     if (row.weeks_over or 0) > 0 or (row.waiting or 0) > 0 or outlook >= risky:
         return "weak"
     return "healthy"

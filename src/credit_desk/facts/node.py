@@ -66,6 +66,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     week = got["week"]
     if not desk.borrowers:            # not ready: work nothing and leave the tick open, so a repeat works it
         return {"desk": desk, "week": week, "skip": True, "errors": ["facts: the desk shows no borrowers yet"]}
+    ctx.extras["week"] = week
     facts: list[Fact] = []
     sigs: list[Signals] = []
     notes, costs = [], []

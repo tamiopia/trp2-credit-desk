@@ -3,7 +3,8 @@
 Funds in use for a borrower are its limit, or its drawn amount where that is higher, so only unused
 room can be freed. When money is short, in this order:
   1. unused room of weak borrowers, the riskiest first (weeks over the limit, suppliers waiting, outlook)
-  2. raises, starting with the borrowers least likely to keep trading
+  2. raises, starting with the borrowers least likely to keep trading; one that is short because we
+     cut its limit gets that room back before any other raise
   3. unused room of healthy borrowers, but never below their floor: the most they drew lately plus
      a buffer. If that isn't enough the desk stays over its funds, which only stops raises.
 The reserve is kept out of raises. It is never a reason to cut anyone.
@@ -11,7 +12,7 @@ The reserve is kept out of raises. It is never a reason to cut anyone.
 from __future__ import annotations
 
 from ..memory.node import recall, remember
-from ..risk import closed, riskiest_first, standing
+from ..risk import closed, riskiest_first, squeezed, standing
 from ..schemas import Allocation
 from ..state import DeskContext, DeskState
 
@@ -23,6 +24,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     cfg = ctx.policy.get("allocation") or {}
     pct = lambda k, d: float(cfg.get(k, d)) / 100.0  # noqa: E731
     reserve = float((ctx.policy.get("funds") or {}).get("reserve_pct", 2.0)) / 100.0
+    step = min(float((ctx.policy.get("moves") or {}).get("max_raise_pct", 25)),
+               float((ctx.escalation or {}).get("raise_over_pct", 20))) / 100.0      # a bigger raise is held for a person
     funds = desk.funds if desk.funds is not None else desk.in_use()
     budget = funds * (1.0 - reserve)
     js = {j.subject_id: j for j in state.get("judgments", [])}
@@ -52,6 +55,9 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         j = js.get(b)
         want = j.proposed_limit if j and j.proposed_limit is not None else old[b]
         plan[b] = old[b] if stand[b] == "closed" else max(want, floor(b)) if want < old[b] else want
+    give_back = {b: w for b, r in rows.items() if (w := squeezed(r, ctx)) and (r.waiting or drawn[b] >= 0.9 * old[b])}
+    for b, before in give_back.items():                     # we cut it and now it is short: back towards what it had
+        plan[b] = max(plan[b], min(before, old[b] * (1 + step)))
     wanted = dict(plan)
 
     def total() -> float:
@@ -70,7 +76,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     healthy = [b for b in by_risk if stand[b] == "healthy"]
     for b in weak:                                          # 1. the riskiest borrowers' unused room
         take(b, floor(b), max(0.0, total() - (budget if raises() else funds)))
-    for b in by_risk:                                       # 2. raises
+    for b in sorted(by_risk, key=lambda b: b in give_back):  # 2. raises; room we owe back goes last
         if plan[b] > old[b]:
             take(b, old[b], max(0.0, total() - budget))
     for b in healthy:                                       # 3. healthy borrowers, down to their floor

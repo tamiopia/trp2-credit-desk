@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..memory.node import recall
+from ..risk import squeezed
 from ..schemas import CallCost, Judgment
 from ..settings import feature, load_prompt
 from ..state import DeskContext, DeskState
@@ -83,6 +84,7 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
         "statement_last_weeks": series or "could not be read this week",
         "file": _trim(rec.get("file"), most),
         "settled_disagreements": [d.model_dump() for d in state.get("discrepancies", []) if d.subject_id == bid],
+        "limit_we_cut_recently_from": squeezed(row, ctx),
         "zombie_flags": [z.reason for z in state.get("zombies", []) if z.subject_id == bid],
         "neighbours": neigh, "group_members": group,
         "last_week_note": recall(ctx, "notes", bid),
