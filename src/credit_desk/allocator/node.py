@@ -59,7 +59,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
             remember(ctx, "first_limit", b, {"limit": old[b]})
         j = js.get(b)
         want = j.proposed_limit if j and j.proposed_limit is not None else old[b]
-        if want > old[b] and drawn[b] < old[b] * pct("growth_use_pct", 60):
+        if want > old[b] and drawn[b] < old[b] * pct("growth_use_pct", 80):
             want = old[b]                                   # it has room it doesn't use: more would only lock up funds
         plan[b] = old[b] if stand[b] == "closed" else max(want, floor(b)) if want < old[b] else want
     give_back = {b: w for b, r in rows.items() if (w := squeezed(r, ctx)) and (r.waiting or drawn[b] >= 0.9 * old[b])}

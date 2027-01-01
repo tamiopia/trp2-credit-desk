@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..memory.node import recall
-from ..risk import squeezed
+from ..risk import left, squeezed, stopped as is_stopped
 from ..schemas import CallCost, Judgment
 from ..settings import feature, load_prompt
 from ..state import DeskContext, DeskState
@@ -36,7 +36,6 @@ BASE_SCHEMA: dict[str, Any] = {
         "confidence": {"type": "number"},
     },
 }
-STOPPED_WORDS = ("stop", "closed", "default", "ceased", "insolv")
 
 
 def _trim(obj: Any, n: int) -> str:
@@ -100,7 +99,7 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
 
 def fallback(bid: str, row: Any, zombies: list, ctx: DeskContext, week: int, why: str) -> Judgment:
     base = float((ctx.policy.get("outlook") or {}).get("base_rate_pct", 15))
-    stopped = bool(row and any(w in (row.status or "").lower() for w in STOPPED_WORDS))
+    stopped = is_stopped(row)
     flags = [z for z in zombies if z.subject_id == bid]
     outlook = 99.0 if stopped else min(95.0, base + 20 * len(flags))
     limit = row.limit if row else None
@@ -117,7 +116,12 @@ def _judge_one(state: DeskState, ctx: DeskContext, bid: str, schema: dict, model
     row = desk.row(bid)
     week = state.get("week", 0)
     zombies = state.get("zombies", [])
-    if row and any(w in (row.status or "").lower() for w in STOPPED_WORDS):
+    if left(row):
+        out = float((ctx.policy.get("outlook") or {}).get("left_pct", 1))
+        return Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid, decision="hold", proposed_limit=row.limit, outlook_pct=out,
+                        rationale="code hold: it repaid and left the bank, so there is no loan that can fail",
+                        cited_record_ids=[desk.record_id], confidence=0.9, source="fallback"), None, None
+    if is_stopped(row):
         return fallback(bid, row, zombies, ctx, week, "the desk shows it stopped trading"), None, None
     if ctx.llm is None:
         return fallback(bid, row, zombies, ctx, week, "no model client"), None, "judge: no model client, held in code"

@@ -10,7 +10,7 @@ allocation:                   # who gives way when money is short: the riskiest 
   healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
   healthy_opening_pct: 15     # ...or plus this share of its first limit, if that is more
   squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
-  growth_use_pct: 60          # a raise for growth only for a borrower using at least this share of its limit
+  growth_use_pct: 80          # a raise for growth only for a borrower using at least this share of its limit
   support_below_outlook_pct: 85   # one short of its limit is carried in steps below this outlook, and let go above it...
   support_most_pct: 25        # ...up to this much over its first limit in all
   stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
@@ -28,15 +28,21 @@ moves:
   max_raise_pct: 25           # one week's raise at most 25% of the old limit
   harsh_step_pct: 3           # (run) below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
+  security_use_pct: 80        # security only of one over its limit, behind with suppliers, or using this much of it
   harsh_max: 2                # (run) each harsh step after the second...
   harsh_window_weeks: 4       # (run) ...within four weeks trims the desk's funds, so the desk takes no more than that
 
 outlook:
   weeks: [2, 6, 10]           # (run) file outlooks at the close of these weeks
+  left_pct: 1                 # a borrower that repaid and left can't stop trading on our book
   base_rate_pct: 15           # used when the model can't judge (check against the closed files)
 
 officer:
   visits_per_week: 2          # (run)
+
+  revisit_weeks: 2            # a borrower isn't visited again within this many weeks...
+  same_report_weeks: 6        # ...or this many, when its last two reports said the same
+  never_visited_bonus: 0.3    # added to the judge's visit value (0 to 1) for one not visited yet
 
 zombie:
   inflow_fall_pct: -15        # money in down at least this much over 4 weeks...

@@ -212,7 +212,8 @@ class ScriptedJudge:
         before = (user.get("last_week_note") or {}).get("outlook_pct", 10.0)
         over = row.get("weeks_over") or 0
         late = "Late" in str(user.get("file"))
-        sign = bool(user["zombie_flags"]) or late or over > 0
+        trend = (user.get("signals") or {}).get("inflow_trend_pct")
+        sign = bool(user["zombie_flags"]) or late or over > 0 or (trend is not None and trend <= -10)
         out = min(95.0, before + 10) if sign else max(5.0, before - 3)
         limit = row["limit"] or 0
         up = not sign and out < 15

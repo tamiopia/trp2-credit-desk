@@ -68,3 +68,12 @@ def test_the_case_shows_the_warning_signs_cites_only_what_was_read_and_cuts_noth
     assert (case["desk_row"]["weeks_over"], case["desk_row"]["waiting"], case["desk_row"]["security"]) == (3, 400, "none")
     assert ids == ["desk:w1", "file:B01", "page:handbook", "page:closed-files"]
     assert len(case["handbook"]) == len(case["closed_files"]) == 5000
+
+
+def test_a_borrower_that_left_the_bank_costs_no_call_and_is_filed_low(ctx, fake_llm):
+    ctx.llm = fake_llm(fn=good)
+    st = state()
+    st["desk"].row("B01").status = "left the bank"
+    j = {x.subject_id: x for x in node(st, ctx)["judgments"]}
+    assert j["B01"].outlook_pct == 1 and not j["B01"].ask_security
+    assert [c["user"]["borrower_id"] for c in ctx.llm.calls] == ["B02"]

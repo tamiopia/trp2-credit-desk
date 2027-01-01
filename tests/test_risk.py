@@ -9,7 +9,7 @@ from credit_desk.zombie import node as zombies
 def cut(ctx, standing="healthy", week=3, before=5000.0):
     remember(ctx, "cuts", "B01", {"week": week, "from": before, "standing": standing})
     ctx.extras["week"] = 5
-    d = desk(("B01", 3000, 3000), ("B02", 5000, 3500), funds=9000)
+    d = desk(("B01", 3000, 3000), ("B02", 5000, 4100), funds=9000)
     d.row("B01").waiting = 400
     return d
 

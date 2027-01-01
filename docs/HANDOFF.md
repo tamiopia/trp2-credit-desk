@@ -60,6 +60,14 @@ Repository visibility (lead tutor, #all-tenx-support, Dec 31): keep it public wh
 the grader can open it; it may be private until then. The rule is about not handing your policy
 or graded runs to other trainees.
 
+## After practice run 01a2d239 (Jan 1, score 0): what changed
+The fixes are in RESULTS.md, one row each. Look at these in the next run, they haven't met a real run yet:
+- `week-02/facts.json`: `weeks_seen` is 8 or more and the trends are filled. No run has returned a statement so far,
+  so its real shape is unknown.
+- `rules.json`: each rule says `handbook`, `tool` or `refusal`. `config` means the wording wasn't recognised.
+- The week's summary in the log counts refused reads as errors now.
+- Before and after a change: `python -m replay.scenarios --label <change>` (made-up books, one per kind of failure).
+
 ## 3. Checks for the FIRST practice run (the real data shapes are not known yet)
 Start with `credit-desk check-tools runs/<id>`: it lists the run's tools beside what the desk sends
 and flags any required field the desk can't fill. Then the code reads records by shape and fills

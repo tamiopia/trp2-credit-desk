@@ -1,0 +1,37 @@
+short_funds: 1/4, book 4281
+   FAIL no healthy borrower is cut to what it has drawn: H1 w8
+   FAIL the healthy ones are still with us at valuation: stopped ['W1', 'W2'], left ['H1']
+   FAIL no profitable purchase skipped: 1 skipped
+   ok   the risky one's unused room is freed first: W3 limit in week 3 4987, drawn 4900
+over_limit_streak: 1/3, book -1324
+   FAIL the one that recovers is carried past five weeks: stopped ['D1', 'V1']
+   FAIL a decision comes before the fourth week over: raised in weeks []
+   ok   the one that can't recover isn't fed: limit 5000
+many_harsh_steps: 1/3, book -12071
+   FAIL at most two harsh steps in any four weeks: most was 6
+   FAIL head office trims nothing: funds 36500 -> 34359
+   ok   security is still asked for where it's needed: 6 requests
+our_own_squeeze: 1/3, book 9088
+   FAIL no security asked of a borrower we squeezed: asked ['R1', 'R2', 'G1']
+   FAIL neither leaves nor stops: left ['G1'], stopped []
+   ok   weeks the two sat at their limit: 2
+borrower_leaves: 1/4, book -2651
+   FAIL no model call for a closed file: 10 calls
+   ok   its chance of stopping is filed low: 5%
+   FAIL nothing is sent to it: ['send_officer', 'send_officer', 'send_officer', 'send_officer']
+   FAIL the freed money keeps the others trading: stopped ['N1', 'N2']
+statement_window: 0/4, book 5607
+   FAIL no statement read is refused: 26 refused
+   FAIL eight weeks of account history seen: 0 weeks
+   FAIL a refused read shows in the week's summary: week 1: 4 moves sent, 0 corrected by checks, 0 held for review, 0 errors
+   FAIL an unread statement can't be cited: offered in 26 of 26 cases
+another_banks_rules: 1/5, book -12428
+   FAIL outlooks go out in this bank's weeks: [2, 6, 10]
+   FAIL its number of visits is used: most in a week 2
+   FAIL its harsh-step allowance is kept: most in six weeks 5
+   FAIL statements are read after one shorter try: 0 weeks seen, 65 refusals all quarter
+   ok   week 1 reports no failed reads: week 1: 7 moves sent, 0 corrected by checks, 0 held for review, 0 errors
+message_right_after_start: 0/2
+   FAIL week 1 is worked: worked [], answer handled: week 1
+   FAIL with no session the answer isn't 'handled': handled: no session
+6/28 checks, scenarios-before.json

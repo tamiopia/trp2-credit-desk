@@ -63,3 +63,35 @@ def test_security_already_on_the_desk_page_is_not_asked_again(ctx):
     ctx.tools = FakeDesk(seed=1, n=2)
     sent = node(asking(3, {"B01": 50, "B02": 50}, B01="registered", B02="none"), ctx)["scheduled"]
     assert [a.subject_id for a in sent if a.action == "ask_security"] == ["B02"]
+
+
+def test_the_reason_sent_fits_the_move_that_is_sent(ctx):
+    from credit_desk.schemas import Allocation
+
+    ctx.tools = FakeDesk(seed=1, n=3)
+    st = setup(week=3)
+    st["judgments"][1] = judgment("B02", 6400, decision="raise", rationale="raise, sales are up")          # sent: a cut to 5,500
+    st["judgments"][0].rationale = "raise, steady"                                                        # sent: the raise it meant
+    st["allocations"] = [Allocation(subject_id="B02", action="set_limit", judgment_id="j", note="unused room freed")]
+    why = {a.subject_id: a.reason for a in node(st, ctx)["scheduled"] if a.action == "set_limit"}
+    assert why["B02"] == "Limit cut from 6000 to 5500: unused room freed"
+    assert why["B01"] == "Limit raised from 6000 to 6500: raise, steady"
+
+
+def test_visits_go_to_the_unvisited_before_a_repeat_of_the_same_report(ctx):
+    ctx.tools = FakeDesk(seed=1, n=5)
+    ctx.tools._t_send_officer = lambda **_: {"seen": "the same as ever"}
+    seen = []
+    for week in range(1, 7):
+        st = asking(week, {f"B0{i}": 50 for i in range(1, 6)})
+        for j in st["judgments"]:
+            j.visit_value = 0.5 if j.subject_id in ("B01", "B02") else 0.3
+        seen.append({a.subject_id for a in node(st, ctx)["scheduled"] if a.action == "send_officer"})
+    assert seen[0] == {"B01", "B02"} and seen[0] | seen[1] | seen[2] == {"B01", "B02", "B03", "B04", "B05"}
+
+
+def test_no_security_is_asked_of_one_with_plenty_of_room_left(ctx):
+    ctx.tools = FakeDesk(seed=1, n=2)
+    st = asking(3, {"B01": 50, "B02": 50})
+    st["desk"].row("B01").drawn = 3500.0                          # 58% of its limit: a season, whatever the trend
+    assert [a.subject_id for a in node(st, ctx)["scheduled"] if a.action == "ask_security"] == ["B02"]
