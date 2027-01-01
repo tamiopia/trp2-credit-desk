@@ -1,8 +1,9 @@
 """The operator contract's front door, operator@1.0.0: describe, start_session, deliver, status, stop.
 
 deliver only checks the tick ledger and queues the tick, then answers; a worker thread works the
-week (Week 2 lesson: runs were lost because the endpoint answered too slowly). It waits up to
-CREDIT_DESK_DELIVER_WAIT_S for the week to finish, so most answers say "handled".
+week (Week 2 lesson: runs were lost because the endpoint answered too slowly). It waits for the week
+until shortly before the message's own deadline, so most answers say "handled". A week still in the
+queue when a newer tick arrives is dropped: the desk has moved on, and the newer tick works it as it is.
 A repeat of start_session, deliver or stop gets its first answer back and does nothing new.
 
 The transport is the Week 3 relay worker (connects out, polls the relay inbox), see relay.py.
@@ -109,6 +110,12 @@ class FrontDoor:
         while True:
             tick = self.q.get()
             self.busy = True
+            while not self.q.empty():
+                self.done[tick.tick_id] = {"summary": "not worked: a newer week arrived first"}
+                log_skip = getattr(getattr(self.runner, "runlog", None), "step", None)
+                if log_skip:
+                    log_skip("tick_superseded", tick_id=tick.tick_id, week=tick.week)
+                tick = self.q.get()
             try:
                 res = self.runner.work(tick) if self.runner and not self.killed else {"summary": "no session"}
             except Exception as e:  # always finish the item; the error is in the answer and the run log
@@ -161,13 +168,16 @@ class FrontDoor:
             return first
         self.q.put(tick)
         ans = {"event_id": tick.tick_id, "status": "accepted", "summary": f"tick for week {tick.week or '?'} queued"}
+        from ..settings import load_settings
+
+        cfg = load_settings().get("deliver") or {}
         try:
-            wait = float(os.environ.get("CREDIT_DESK_DELIVER_WAIT_S", "40"))
+            wait = float(os.environ.get("CREDIT_DESK_DELIVER_WAIT_S") or cfg.get("wait_s", 40))
         except ValueError:
             wait = 40.0
         dl = float(args.get("_deadline_wall_ms") or 0)
         if dl:
-            wait = min(wait, max(0.5, dl / 1000.0 - time.time() - 3.0))
+            wait = max(0.5, dl / 1000.0 - time.time() - float(cfg.get("reply_margin_s", 15)))
         t0 = time.time()
         while time.time() - t0 < wait and tick.tick_id not in self.done:
             time.sleep(0.1)

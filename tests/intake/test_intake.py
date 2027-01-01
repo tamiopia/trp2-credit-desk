@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 
 from credit_desk.intake.frontdoor import FrontDoor, find_url_token, tick_from
+from credit_desk.intake.relay import deadline_ms
 from credit_desk.runner import DeskRunner
 from credit_desk.schemas import TickInput
 from credit_desk.tools import FakeDesk
@@ -72,3 +73,55 @@ def test_contract_answers_carry_no_decimal_numbers_and_valid_statuses(tmp_path: 
     answers += [d, fd.call("status", {}), fd.call("stop", {"stop_id": "s9"})]
     assert d["event_id"] == "e9" and d["status"] in ("handled", "accepted", "deferred", "ignored")
     assert all(_floats(a) == [] for a in answers)
+
+
+class SlowDesk:
+    """Each week takes `took` seconds."""
+    def __init__(self, took):
+        self.took, self.worked = took, []
+
+    def open(self):
+        pass
+
+    def work(self, tick):
+        time.sleep(self.took)
+        self.worked.append(tick.week)
+        return {"summary": f"week {tick.week}"}
+
+
+def _door(tmp_path, desk):
+    fd = FrontDoor(tmp_path, desk_factory=lambda rid, url, tok: desk)
+    fd.call("start_session", {"run_id": "r", "world": {"mcp_url": "https://x", "operator_token": "t"}})
+    return fd
+
+
+def test_deliver_waits_until_shortly_before_the_deadline(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CREDIT_DESK_DELIVER_WAIT_S", "0.1")      # without a deadline it would give up at once
+    fd = _door(tmp_path, SlowDesk(0.6))
+    due = (time.time() + 15 + 5) * 1000                          # 15 s is kept for the reply
+    a = fd.call("deliver", {"event_id": "e1", "payload": {"week": 1}, "_deadline_wall_ms": due})
+    assert a["status"] == "handled"
+    due = (time.time() + 15 + 0.1) * 1000
+    t0 = time.time()
+    b = fd.call("deliver", {"event_id": "e2", "payload": {"week": 2}, "_deadline_wall_ms": due})
+    assert b["status"] == "deferred" and time.time() - t0 < 0.6
+
+
+def test_a_week_still_waiting_when_a_newer_one_arrives_is_dropped(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CREDIT_DESK_DELIVER_WAIT_S", "0.05")
+    desk = SlowDesk(0.6)
+    fd = _door(tmp_path, desk)
+    for w in (1, 2, 3):
+        fd.call("deliver", {"event_id": f"e{w}", "payload": {"week": w}})
+    t0 = time.time()
+    while len(desk.worked) < 2 and time.time() - t0 < 5:
+        time.sleep(0.05)
+    assert desk.worked == [1, 3]
+
+
+def test_the_relays_deadline_is_read_as_it_is_sent():
+    assert deadline_ms({"deadline": "2027-01-01T07:36:18.061000+00:00"}) == 1798788978061.0
+    assert deadline_ms({"deadline": "2027-01-01T07:36:18Z"}) == 1798788978000.0
+    assert deadline_ms({"deadline_wall_ms": 1798788978061}) == 1798788978061
+    assert deadline_ms({"deadline": 1798788978}) == 1798788978000.0
+    assert deadline_ms({}) is None and deadline_ms({"deadline": "soon"}) is None

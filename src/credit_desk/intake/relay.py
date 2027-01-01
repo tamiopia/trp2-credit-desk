@@ -12,6 +12,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 from ..tools.mcp import McpClient, McpError, Unauthorized
 
@@ -44,6 +45,21 @@ def _ack(relay: McpClient, mid: str) -> None:
             raise
         except McpError:
             time.sleep(0.5 * (2 ** i))
+
+
+def deadline_ms(item: dict) -> float | None:
+    """When the answer must be in, as wall-clock ms. The relay sends `deadline` as an ISO time; a number
+    in ms or s is read too."""
+    for k in ("deadline_wall_ms", "deadline_ms", "deadline"):
+        v = item.get(k)
+        if isinstance(v, str):
+            try:
+                v = datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp() * 1000
+            except ValueError:
+                continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 1e9:
+            return v if v > 1e11 else v * 1000.0
+    return None
 
 
 class InFlight:
@@ -128,8 +144,9 @@ def poll_loop(fd, relay: McpClient, stop: threading.Event) -> None:
         else:
             tool = item.get("tool") or item.get("name")
             args = item.get("args") or item.get("arguments") or {}
-        if item.get("deadline_wall_ms") and isinstance(args, dict):
-            args = {**args, "_deadline_wall_ms": item["deadline_wall_ms"]}
+        due = deadline_ms(item)
+        if due and isinstance(args, dict):
+            args = {**args, "_deadline_wall_ms": due}
         log(f"{tool} {mid}: received (sent_at {item.get('sent_at', '?')}, deadline {item.get('deadline', '?')})")
         pool.submit(answer_one, fd, relay, mid, tool, args, received, stop, in_flight)
 

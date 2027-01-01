@@ -20,6 +20,10 @@ tracing:
   secret_key_env: LANGFUSE_SECRET_KEY
   host_env: LANGFUSE_HOST
 
+deliver:
+  wait_s: 40                    # how long an answer waits for the week when the message has no deadline
+  reply_margin_s: 15            # with a deadline: answer this long before it, so the reply still arrives
+
 tools:
   parallel: 5                   # the run's records read at once
 
