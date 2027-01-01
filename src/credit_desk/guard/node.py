@@ -2,7 +2,6 @@
 reading one screen is one check). Rules and numbers come from config/policy.yaml.
 
   G-NUM    the limit is a number, not negative
-  G-MOVE   a raise is at most max_raise_pct of the old limit in one week
   G-HARSH  a limit below drawn and more than 3% under the old limit is a harsh step: corrected to
            the drawn amount unless the judge's outlook is at least harsh_ok_outlook_pct and the
            desk has harsh steps left in this four-week window (each one too many trims its funds)
@@ -37,7 +36,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         return {"verdicts": []}
     desk = state["desk"]
     pol = ctx.policy
-    max_raise = float((pol.get("moves") or {}).get("max_raise_pct", 25.0)) / 100.0
     harsh_pct = float((pol.get("moves") or {}).get("harsh_step_pct", 3.0)) / 100.0
     harsh_ok = float((pol.get("moves") or {}).get("harsh_ok_outlook_pct", 70.0))
     cap, cap_basis = cap_amount(desk, pol)
@@ -62,8 +60,6 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if v is None or v != v or v < 0:
             fix(bid, "G-NUM", v, old, "not a valid limit; kept the old one")
             continue
-        if old > 0 and v > old * (1 + max_raise):
-            fix(bid, "G-MOVE", v, round(old * (1 + max_raise), 0), f"raise over {max_raise * 100:.0f}% of the old limit in one week")
         v = new[bid]
         if v < drawn and v < old * (1 - harsh_pct):
             outlook = js[bid].outlook_pct if bid in js else 0.0

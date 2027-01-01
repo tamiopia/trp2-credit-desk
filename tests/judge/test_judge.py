@@ -19,7 +19,7 @@ def test_no_model_holds_in_code_and_never_raises(ctx):
     out = node(state(zombies=[ZombieFlag(subject_id="B02", reason="x")]), ctx)
     j = {x.subject_id: x for x in out["judgments"]}
     assert j["B01"].proposed_limit == 6000 and j["B01"].source == "fallback"
-    assert j["B02"].proposed_limit == 1000 and j["B02"].decision == "cut"      # flagged: unused headroom freed
+    assert j["B02"].proposed_limit == 4000 and j["B02"].decision == "hold"     # flagged: its outlook says so, its limit stays
     assert j["B02"].outlook_pct > j["B01"].outlook_pct
 
 

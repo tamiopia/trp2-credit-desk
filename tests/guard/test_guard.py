@@ -12,9 +12,9 @@ def run(ctx, allocs, d, js=(), groups=()):
     return {v.subject_id: v for v in out["verdicts"]}
 
 
-def test_a_raise_over_the_weekly_move_is_corrected(ctx):
-    v = run(ctx, [alloc("B01", 9000, 6000, 5000)], desk(("B01", 6000, 5000)))["B01"]
-    assert v.amount == 7500 and v.corrected and "G-MOVE" in v.rule_ids
+def test_a_big_raise_inside_the_funds_and_the_cap_goes_through(ctx):
+    v = run(ctx, [alloc("B01", 9000, 6000, 5000)], desk(("B01", 6000, 5000), funds=20000, capital=40000))["B01"]
+    assert v.amount == 9000 and not v.corrected
 
 
 def test_a_limit_over_the_central_bank_cap_is_cut(ctx):
@@ -47,9 +47,9 @@ def test_corrections_are_written_to_guard_jsonl(ctx, tmp_path):
     from credit_desk.tracing import RunLog
 
     ctx.runlog = RunLog(tmp_path, "r1")
-    run(ctx, [alloc("B01", 9000, 6000, 5000)], desk(("B01", 6000, 5000)))
+    run(ctx, [alloc("B01", 9000, 6000, 5000)], desk(("B01", 6000, 5000), capital=28000))
     line = (tmp_path / "r1" / "guard.jsonl").read_text(encoding="utf-8").splitlines()[0]
-    assert '"G-MOVE"' in line and '"before": 9000' in line
+    assert '"G-CAP"' in line and '"before": 9000' in line
 
 
 def test_no_harsh_cut_goes_out_when_the_window_is_used_up(ctx):

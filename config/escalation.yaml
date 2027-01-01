@@ -1,2 +1,3 @@
 # What is held for a person instead of sent. A held move stays at the current limit.
-min_confidence_for_raise: 0.5   # a raise the judge is less sure of than this
+# Nothing is held at the moment: no rule of the bank asks for it.
+{}

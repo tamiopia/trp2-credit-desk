@@ -26,5 +26,4 @@ neighbour's payer paying again.
 **What it costs the others.** Every birr of headroom kept for one borrower is a birr another can't
 draw; the allocator states the cut in each week's `allocator.json`.
 
-**Limits it never crosses.** Desk funds; 25% of capital for one borrower or group; a 25% raise in
-one week; unsure raises wait for a person.
+**Limits it never crosses.** Desk funds; the central bank's figure for one borrower or group.

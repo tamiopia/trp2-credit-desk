@@ -34,12 +34,10 @@ Each week the judge gets last week's note and the last visit, and re-reads the r
 
 ## What the agent may not do alone
 Checked in code after the model, from `config/policy.yaml` (guard) and `config/escalation.yaml`:
-- **Funds:** total funds in use (limit, or drawn where higher) never above the desk's funds (G-FUNDS; the allocator also keeps a 2% reserve).
+- **Funds:** total funds in use (limit, or drawn where higher) never above the desk's funds (G-FUNDS).
 - **Central bank cap:** one borrower, and a group of borrowers with the same owners counted together, at most 25% of capital (G-CAP, G-GROUP). If capital can't be read, 25% of desk funds.
-- **Size of one move:** a raise at most 25% of the old limit in a week (G-MOVE).
 - **Harsh steps:** a limit below drawn and more than 3% under the old limit is set to drawn unless the outlook is at least 70% (G-HARSH).
-- **Held for a person:** a raise the judge is less than 0.5 sure of, or a raise without a model judgement is held at the current limit (escalation).
-- **No model, no raise:** when the model is missing, fails or cites no record from the slice, code holds the limit and frees unused headroom of flagged borrowers.
+- **No model:** when the model is missing, fails or cites no record from the slice, code proposes the old limit; the allocator still fits limits to forecast need and funds.
 - **Once only:** a tick arriving twice, or the same week under a new id, is worked once; every move carries an idempotency key.
 
 Each correction is one line in `runs/<run_id>/guard.jsonl`; held moves are in `week-NN/escalation.json`.

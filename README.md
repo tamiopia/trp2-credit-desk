@@ -42,7 +42,7 @@ run (about 62 minutes for a graded run).
 | Judge | `judge/` | model (Groq `openai/gpt-oss-120b`), code hold as fallback | `judge.json` |
 | Allocator | `allocator/` | code | `allocator.json` |
 | Guard | `guard/` | code, rules in `config/policy.yaml` | `guard.json`, `guard.jsonl` |
-| Escalation | `escalation/` | code, triggers in `config/escalation.yaml` | `escalation.json` |
+| Escalation | `escalation/` | code, holds what the guard marks | `escalation.json` |
 | Scheduler | `scheduler/` | code (idempotency keys in SQLite) | `scheduler.json` |
 | Memory | `memory/` | code (LangGraph store) | notes per borrower |
 | Tracing and cost | `tracing/`, `llm/client.py` | code, Langfuse when keys are set | `cost.jsonl` |

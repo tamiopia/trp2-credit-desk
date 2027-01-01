@@ -20,7 +20,7 @@ def test_pressure_from_our_own_cut_is_not_distress_and_the_room_goes_back(ctx):
     assert squeezed(row, ctx) == 5000 and standing(row, 10, ctx) == "healthy"
     assert zombies({"desk": d, "signals": [Signals(subject_id="B01", use_pct=100)]}, ctx)["zombies"] == []
     out = {a.subject_id: a.amount for a in allocate({"week": 5, "desk": d, "judgments": [judgment("B01", 3000), judgment("B02", 5800)]}, ctx)["allocations"]}
-    assert out["B01"] == 3750 and out["B02"] == 5070             # its room (a step a week) before the other's raise
+    assert out["B01"] == 4000 and out["B02"] == 5000             # its room before the other's raise
 
 
 def test_a_weak_borrower_an_old_cut_or_a_bigger_need_is_not_our_squeeze(ctx):

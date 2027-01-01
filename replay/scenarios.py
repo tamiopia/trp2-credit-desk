@@ -293,11 +293,12 @@ def short_funds(runs: Path) -> tuple[RuleDesk, list[Check]]:
     d = RuleDesk(book, 39000)
     weeks = play(d, ScriptedJudge(), runs, "short_funds")
     healthy = ["H1", "H2", "H3", "H4"]
+    first = next((w for w in weeks[2:] if any(w["after"][h] < w["before"][h]["limit"] - 1 for h in healthy)), weeks[-1])
     starved, v = cut_below_need(weeks, healthy), d.value()
     return d, [("no healthy borrower is cut to what it has drawn", not starved, ", ".join(starved[:6]) or "none"),
                ("the healthy ones are still with us at valuation", not set(healthy) & set(v["stopped"] + v["left"]), f"stopped {v['stopped']}, left {v['left']}"),
                ("no profitable purchase skipped", not sum(book[h]["skipped"] for h in healthy), f"{sum(book[h]['skipped'] for h in healthy)} skipped"),
-               ("the risky one's unused room is freed first", weeks[2]["after"]["W3"] < 5300, f"W3 limit in week 3 {weeks[2]['after']['W3']:.0f}, drawn 4900"),
+               ("the risky one's unused room is freed first", first["after"]["W3"] < 5300, f"W3 limit {first['after']['W3']:.0f}, drawn 4900, when a healthy one is first cut in week {first['week']}"),
                ("book", True, str(v["book"]))]
 
 

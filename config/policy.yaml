@@ -2,9 +2,6 @@
 # lives in a prompt. Lines marked (run) are fallbacks: the desk reads that rule from the run's own
 # handbook, tools or refusals (src/credit_desk/rules.py) and uses this only when it isn't stated.
 
-funds:
-  reserve_pct: 2              # raises leave this share of the desk's funds unused; it never causes a cut
-
 allocation:                   # who gives way when money is short: the riskiest first, healthy borrowers last
   risky_outlook_pct: 35       # an outlook at or above this is weak, as is any week over the limit or supplier waiting
   healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
@@ -37,7 +34,6 @@ statement:
   last_year: true             # also read the weeks a year before the ones still to come: they show the season
 
 moves:
-  max_raise_pct: 25           # one week's raise at most 25% of the old limit
   harsh_step_pct: 3           # (run) below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
   security_use_pct: 80        # security only of one over its limit, behind with suppliers, or using this much of it

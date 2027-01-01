@@ -107,10 +107,7 @@ def fallback(bid: str, row: Any, zombies: list, ctx: DeskContext, week: int, why
     flags = [z for z in zombies if z.subject_id == bid]
     outlook = 99.0 if stopped else min(95.0, base + 20 * len(flags))
     limit = row.limit if row else None
-    decision = "hold"
-    if (stopped or flags) and row and row.drawn is not None and row.limit is not None and row.limit > row.drawn:
-        limit, decision = row.drawn, "cut"     # free the unused headroom; never below drawn
-    return Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid, decision=decision, proposed_limit=limit,
+    return Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid, decision="hold", proposed_limit=limit,
                     ask_security=bool(flags) or stopped, outlook_pct=outlook, visit_value=0.5 if flags else 0.2,
                     rationale=f"code hold: {why}", cited_record_ids=[f"desk:w{week}"], confidence=0.3, source="fallback")
 

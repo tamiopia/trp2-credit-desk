@@ -21,7 +21,7 @@ marked by intake and every later part does nothing.
 | judge | one borrower's slice | limit, security, outlook, visit value, reasons with record ids | judge.json, cost.jsonl |
 | allocator | judgments, funds | limits that fit the funds | allocator.json |
 | guard | allocations, policy.yaml | corrected or passed limits with rule ids | guard.json, guard.jsonl |
-| escalation | verdicts, escalation.yaml | moves held for a person | escalation.json |
+| escalation | verdicts | moves held for a person | escalation.json |
 | scheduler | verdicts, held moves | the week's tool calls, each once | scheduler.json |
 | memory | the week | one note per borrower; tick and week marked done | (store) |
 

@@ -6,7 +6,7 @@ files hold it, and how to check it.
 
 | # | Extra | Why | Switch (default) | Files | How to check |
 |---|-------|-----|------------------|-------|--------------|
-| 1 | **Human escalation step** right after the guard | large or unclear moves are held at the safe value instead of sent; Abdulhamid's standup advice | always on; triggers in `config/escalation.yaml` | `src/credit_desk/escalation/node.py`, `config/escalation.yaml` | `pytest tests/escalation` |
+| 1 | **Human escalation step** right after the guard | a move the guard marks for a person is held at the safe value instead of sent; Abdulhamid's standup advice | always on; no check marks one since Jan 1, since the bank has no such rule | `src/credit_desk/escalation/node.py`, `config/escalation.yaml` | `pytest tests/escalation` |
 | 2 | **Override log** | when an officer overrides the desk, a small record (desk decision, human choice, one line why) is saved and the replay bench reruns it | `features.override_log` (off) | `src/credit_desk/escalation/override_log.py`, `replay/bench.py` (`compare_overrides`) | `pytest tests/escalation -k override` |
 | 3 | **Borrower explanation** | one plain sentence a borrower could read for each decision, no record ids | `features.borrower_explanation` (off) | `src/credit_desk/judge/explain.py` | `pytest tests/judge -k borrower` |
 | 4 | **Small notes-reader model** | officer visit notes are subjective: a small model fills fixed fields with record ids only, code drops anything else | `models.notes_reader` in `config/settings.yaml` (on when a model key is set) | `src/credit_desk/facts/notes_reader.py`, `config/prompts/notes_reader.md` | `pytest tests/facts -k notes` |

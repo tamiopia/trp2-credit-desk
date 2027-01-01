@@ -7,7 +7,7 @@ def test_raises_are_cut_back_to_fit_funds_least_valuable_first(ctx):
     js = [judgment("B01", 6000, outlook=5), judgment("B02", 6000, outlook=60)]
     out = {a.subject_id: a for a in node({"week": 1, "desk": d, "judgments": js}, ctx)["allocations"]}
     total = sum(max(a.amount, a.drawn) for a in out.values())
-    assert total <= 11000 * 0.98 + 1
+    assert total <= 11000
     assert out["B01"].amount > out["B02"].amount          # the likelier survivor keeps more
     assert out["B02"].amount >= out["B02"].drawn          # never below drawn here
 
@@ -39,11 +39,11 @@ def test_a_healthy_borrower_keeps_its_recent_peak_and_a_buffer_even_over_funds(c
     assert out["B01"].amount == 4500 and out["B02"].amount == 9000     # 3,600 and a quarter; the desk stays over
 
 
-def test_the_reserve_holds_back_raises_but_cuts_nobody(ctx):
-    d, js = rows(("B01", 5000, 3000, 0, 0, 5), ("B02", 5000, 3000, 0, 0, 30), funds=10050)
+def test_raises_may_use_all_the_funds_and_cut_nobody(ctx):
+    d, js = rows(("B01", 5000, 4500, 0, 0, 5), ("B02", 5000, 3000, 0, 0, 30), funds=10050)
     assert [a.amount for a in work(ctx, d, js).values()] == [5000, 5000]
     js[0].proposed_limit = 5500
-    assert [a.amount for a in work(ctx, d, js).values()] == [5000, 5000]
+    assert [a.amount for a in work(ctx, d, js).values()] == [5050, 5000]
 
 
 def test_a_borrower_over_its_limit_is_carried_early_or_let_go(ctx):
@@ -124,7 +124,7 @@ def test_before_the_freeze_limits_follow_the_need_up_to_the_valuation(ctx):
 def test_in_the_last_week_free_money_becomes_room_for_sound_borrowers_only(ctx):
     d, js = rows(("B01", 5000, 4000, 0, 0, 5), ("B02", 5000, 4000, 2, 300, 90), funds=12000)
     last = int(ctx.policy["quarter"]["weeks"])
-    for week, want in ((last - 1, 5000), (last, 6250)):
+    for week, want in ((last - 1, 5000), (last, 7000)):
         d.week = week
         out = forecast(ctx, d, js, {"B01": [4000] * 14, "B02": [4300] * 14})
         assert out["B01"].amount == want and out["B02"].amount <= 5000
