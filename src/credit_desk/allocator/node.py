@@ -31,6 +31,7 @@ from __future__ import annotations
 from ..memory.node import recall, remember
 from ..risk import closed, riskiest_first, squeezed, standing
 from ..schemas import Allocation
+from ..signs import first_step, kind
 from ..state import DeskContext, DeskState
 
 
@@ -79,7 +80,7 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
         if stand[b] == "closed":
             return old[b]
         if stand[b] == "weak":
-            keep = drawn[b] * (1 + pct("weak_buffer_pct", 5))
+            keep = drawn[b] * (1 + (0.0 if kind(ctx, b) == "failing" else pct("weak_buffer_pct", 5)))
         else:
             first = (recall(ctx, "first_limit", b) or {}).get("limit") or old[b]
             peak = max(drawn[b], (sig[b].peak_drawn or 0.0) if b in sig else 0.0)
@@ -100,6 +101,10 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
              if stand[b] == "healthy" and path[b] and top[b] > old[b] * 0.97}               # real needs, before they bite
     for b, want in short.items():
         plan[b] = max(plan[b], want)
+    trial = {b: w for b in rows if stand[b] != "closed" and (w := first_step(b, state, ctx, outlook[b])) and w > old[b] + 0.5}
+    for b, want in trial.items():                           # a tenth of what it asked first, to see where the money goes
+        plan[b] = want
+    short = {**{b: w for b, w in short.items() if b not in trial}, **trial}
     give_back = {b: w for b, r in rows.items() if (w := squeezed(r, ctx)) and (r.waiting or drawn[b] >= 0.9 * old[b])}
     for b, before in give_back.items():                     # we cut it and now it is short: back towards what it had
         plan[b] = max(plan[b], before)
@@ -131,14 +136,14 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     by_risk = sorted((b for b in plan if stand[b] != "closed"), key=lambda b: -outlook[b])
     healthy = [b for b in by_risk if stand[b] == "healthy"]
     for b in weak:                                          # 1. the riskiest borrowers' unused room
-        if b not in support:
+        if b not in support and b not in trial:
             take(b, floor(b), max(0.0, coming(raises=b not in held) - funds), soon)
     for b in by_risk:                                       # 2. growth
         if plan[b] > old[b] and b not in support and b not in give_back and b not in short:
             take(b, old[b], max(0.0, coming() - funds), soon)
     for b in sorted(support, key=lambda b: -outlook[b]):    # 3. help for weak ones: never out of healthy ones' room
         take(b, old[b], max(0.0, coming() - funds), soon)
-    at_once = {*give_back, *(b for b in short if max(path[b][:2]) > old[b]         # the limit bites this week or next...
+    at_once = {*give_back, *trial, *(b for b in short if max(path[b][:2], default=0.0) > old[b]         # the limit bites this week or next...
                              or (raises_left <= 1 and top[b] > old[b]))}      # ...or limits are about to freeze, with a week in hand
     for b in sorted((b for b in plan if b in short and b not in at_once), key=lambda b: -outlook[b]):              # the others can wait for free money
         take(b, old[b], max(0.0, coming() - funds), soon)
@@ -167,6 +172,8 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     for b in plan:
         if plan[b] > old[b] + 0.5 and b in give_back:
             notes[b] = "room we cut earlier goes back: the business is healthy and short of its limit"
+        elif plan[b] > old[b] + 0.5 and b in trial:
+            notes[b] = "a first step of what it asked, to see in its account where the money goes before any more"
         elif plan[b] > old[b] + 0.5 and b in short:
             notes[b] = f"forecast to need up to {top[b]:.0f} in the next {ahead} weeks"
         elif plan[b] > old[b] + 0.5 and b in support:
@@ -182,6 +189,9 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     out = [Allocation(subject_id=b, action="set_limit", judgment_id=js[b].judgment_id if b in js else f"w{state.get('week')}:{b}",
                       amount=round(plan[b], 0), old_limit=old[b], drawn=drawn[b], priority=i, note=notes.get(b, ""))
            for i, b in enumerate(ranked)]
+    for b in trial if not dry else ():
+        if plan[b] > old[b] + 0.5:
+            remember(ctx, "step_due", b, {"week": int(state.get("week") or 0)})
     if ctx.runlog and not dry:
         ctx.runlog.write_week(state.get("week", 0), "allocator.json",
                               {"funds": funds, "in_use_after": total(), "in_use_soon": coming(), "need": top, "standing": stand,

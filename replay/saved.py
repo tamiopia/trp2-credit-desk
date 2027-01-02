@@ -8,7 +8,7 @@ versions of the code can be compared on the same quarters; it costs nothing and 
 --check sends the limits the run really sent instead, to see how near the replay comes to what happened.
 
 What a borrower would have needed after the week it stopped was never seen, so each run is played twice:
-  grows   it goes on as in its last four weeks
+  grows   it goes on as in its last four weeks, the pace halving every FADE_WEEKS
   paid    the same, but one whose officer saw approved papers is paid in week PAID_WEEK, as happened to those that lived
 Not modelled: a good customer that leaves, and sales a stopped customer's supplier makes elsewhere.
 """
@@ -32,6 +32,7 @@ from credit_desk.risk import stopped
 from .scenarios import ROOT, WEEKS, RuleDesk, play
 
 PAID_WEEK = 8
+FADE_WEEKS = 4          # as in the desk's own forecast: no borrower seen to the end went on at one pace for months
 PAPERS = re.compile(r"approved|bank slip", re.I)        # what the officer saw that money is really on its way
 LOTS = re.compile(r"([\w ]+?) (?:is|are) bought in whole lots", re.I)
 
@@ -111,7 +112,7 @@ class SavedDesk(RuleDesk):
                     need[w] = need[last] + ((e.drawn or 0) + (e.waiting or 0) - need[last]) * (w - last) / (27 - last)
             else:
                 for w in range(last + 1, 28):
-                    need[w] = max(0.0, need[w - 1] + pace)
+                    need[w] = max(0.0, need[w - 1] + pace * 0.5 ** ((w - last - 1) // FADE_WEEKS))
                 if paid and re.search("approved", str(self.seen.get(i)), re.I) and last <= PAID_WEEK:
                     drop = need[PAID_WEEK] - need[w0]
                     need.update({w: need[w0] for w in range(PAID_WEEK + 1, 28) if drop > 0})

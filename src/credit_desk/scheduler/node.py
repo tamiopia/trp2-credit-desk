@@ -114,6 +114,9 @@ def send(act: ScheduledAction, ctx: DeskContext) -> ScheduledAction:
         first = was["from"] if was and was["standing"] == "healthy" == act.args["standing"] else act.args["from"]
         remember(ctx, "cuts", act.subject_id, {"week": int(act.run_at_tick[1:]), "from": max(first, act.args["from"]),
                                                "standing": act.args["standing"]})
+    if (act.action == "set_limit" and (act.amount or 0) > (act.args.get("from") or 0) + 0.5
+            and (recall(ctx, "step_due", act.subject_id) or {}).get("week") == int(act.run_at_tick[1:])):
+        remember(ctx, "first_step", act.subject_id, {"week": int(act.run_at_tick[1:])})     # from here its account shows what it did with the money
     if act.harsh:
         remember(ctx, "harsh", act.idempotency_key, {"week": int(act.run_at_tick[1:])})
     if act.action == "ask_security":

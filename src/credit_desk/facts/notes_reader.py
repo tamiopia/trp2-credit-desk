@@ -60,3 +60,22 @@ def read_note(note: RawEvent, ctx: DeskContext, fields: list[str] | None = None)
     cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out,
                     cost_usd=res.cost_usd)
     return reading, cost
+
+
+PAPERS = ["paid", "approved", "not_approved", "promised", "none"]
+
+
+def read_papers(text: str, ctx: DeskContext) -> tuple[str | None, CallCost | None]:
+    """What an officer's note shows of the money a business waits for. None when the model can't say."""
+    if ctx.llm is None or not text:
+        return None, None
+    schema = {"type": "object", "additionalProperties": False, "required": ["papers"],
+              "properties": {"papers": {"type": "string", "enum": PAPERS}}}
+    try:
+        res = ctx.llm.complete_json(model=ctx.settings.get("models", {}).get("notes_reader", "groq:openai/gpt-oss-20b"),
+                                    system=load_prompt("papers_reader"), user={"note": text}, schema=schema, name="papers")
+    except Exception:
+        return None, None
+    said = res.data.get("papers")
+    return (said if said in PAPERS else None), CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in,
+                                                        tokens_out=res.tokens_out, cost_usd=res.cost_usd)

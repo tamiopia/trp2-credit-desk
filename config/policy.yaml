@@ -51,6 +51,19 @@ officer:
   same_report_weeks: 6        # ...or this many, when its last two reports said the same
   never_visited_bonus: 0.3    # added to the judge's visit value (0 to 1) for one not visited yet
 
+signs:                        # facts a closed file gives a lesson on, checked in code (src/credit_desk/signs.py)
+  round_trip_weeks: 8         # one company paying in and being paid...
+  round_trip_gap_pct: 15      # ...sums this close...
+  round_trip_most_pct: 60     # ...in at least this share of those weeks
+  cash_out_words: ["cash.*head office", "head office.*cash"]
+  # these two are a backup: the small model reads the officer's note (config/prompts/papers_reader.md)
+  unapproved_words: ["(n't|not) (yet )?(countersigned|approved|signed)", "unsigned"]
+  approved_words: ["approved certificate", "bank slip"]
+  payer_fall_to_pct: 50       # its main payer pays at most this share of what it did: the officer goes there first
+  first_step_pct: 10          # share of what a doubted borrower asked that it gets first (closed files 2 and 3)
+  failing_outlook_pct: 95     # the chance of stopping filed for a failing sign, at least
+  sound_outlook_pct: 10       # and for a sound one, at most
+
 zombie:
   inflow_fall_pct: -15        # money in down at least this much over 4 weeks...
   near_limit_pct: 95          # ...or drawn at least this share of the limit

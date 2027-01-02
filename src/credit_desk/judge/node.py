@@ -13,6 +13,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .. import signs
 from ..forecast import YEAR
 from ..memory.node import recall
 from ..risk import left, squeezed, stopped as is_stopped
@@ -170,7 +171,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     workers = int((ctx.settings.get("llm") or {}).get("parallel", 4))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         results = list(pool.map(lambda b: _judge_one(state, ctx, b, schema, model, with_explain), bids))
-    judgments = [r[0] for r in results]
+    judgments = signs.apply(state, ctx, [r[0] for r in results])
     costs = [r[1] for r in results if r[1]]
     errors = [r[2] for r in results if r[2]]
     if ctx.runlog:
