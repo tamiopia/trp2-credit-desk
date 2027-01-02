@@ -138,7 +138,7 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
         weekly_buyer = any(week - trend * 2 <= w < week for w in lot["costs"]) and all(
             any(w + k in lot["costs"] for k in range(1, trend + 1)) for w in lot["costs"] if w < week - trend and w + trend < week)
         seen = str((recall(ctx, "signs", b) or {}).get("why") or "")
-        pays = whole_lots.pay(lot, index, week, advance=kind(ctx, b) == "sound" and "advance" in seen)
+        pays = whole_lots.pay(lot, index, week, advance=kind(ctx, b) == "sound" and "advance" in seen or whole_lots.advanced(lot, week))
         cost = whole_lots.size(lot, week)
         more = lot["gap"] if weekly_buyer else sum(1 for w in lot["costs"] if week <= w + 52 < week + lot["gap"])
         if pays and cost and more:
@@ -202,7 +202,11 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     def total() -> float:
         return sum(drawn[b] if b not in live else max(v, drawn[b]) for b, v in plan.items())
 
+    with_ = {m: [o for o in g.members if o != m and o in rows] for g in state.get("groups", []) for m in g.members}
+
     def give(b: str, upto: float) -> None:
+        if desk.borrower_cap:                               # the desk page's figure for one borrower or group: what it can't have goes to others
+            upto = min(upto, max(plan[b], desk.borrower_cap - sum(max(plan[o], drawn[o]) for o in with_.get(b, []))))
         if b in skip:                                       # never enough for a lot that would sell at a loss: this week's sales pay for part of it
             upto = min(upto, max(need[b], drawn[b] - sold[b] + 0.9 * skip[b]))
         upto = min(upto, cap.get(b, upto))

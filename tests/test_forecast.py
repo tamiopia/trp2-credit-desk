@@ -29,3 +29,12 @@ def test_too_little_known_gives_no_forecast():
 def test_recent_weeks_and_last_years_coming_weeks_are_read_within_what_exists():
     weeks = weeks_to_read(2, 3, 26, 4, -50)
     assert weeks[:1] == [-50] and -26 in weeks and -25 not in weeks and weeks[-3:] == [-1, 0, 1]
+
+
+def test_a_seasons_purchases_are_not_read_as_a_pace_that_goes_on():
+    def week(w):
+        season = {"out: Opening stock": 1500.0} if w % 52 in (6, 7, 8) else {}
+        who = {"out: Goods": 100.0, "in: Shops": 100.0, **season}
+        return {"week": w, "who": who, "in": 100.0, "out": sum(v for k, v in who.items() if k.startswith("out"))}
+    for now in (8, 9, 10):
+        assert max(need_path([week(w) for w in range(-55, now)], 1000, now, 10)) <= 1000 + 1500 * max(0, 9 - now)

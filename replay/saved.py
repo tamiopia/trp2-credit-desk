@@ -28,6 +28,7 @@ from credit_desk.facts import shape
 from credit_desk.facts.reader import parse_desk
 from credit_desk.facts.statement import weekly
 from credit_desk.llm import LLMResult
+from credit_desk.lots import prices
 from credit_desk.risk import stopped
 from credit_desk.settings import load_policy
 from credit_desk.signs import round_trip, walk_ins_fall
@@ -129,6 +130,7 @@ class SavedDesk(RuleDesk):
         super().__init__(book, first.funds)
         self.cap = first.borrower_cap or self.cap
         self.pages = texts
+        self.market = told.get("market")
         for i, x in book.items():
             if not x["lines"]:
                 continue
@@ -136,7 +138,7 @@ class SavedDesk(RuleDesk):
             if x["real"]:
                 x["hist"] = []
             if any(g in (x["file"].get("sector", "") + str([k for r in x["lines"].values() for k in r.get("who") or {}])).lower() for g in goods):
-                self._find_lots(x, w1)
+                self._find_lots(x, w1, prices(told.get("market")))
             # a supplier on this book: what its customers on the book paid it
             x["customers"] = {c: median(r["who"][f"in: {n}"] for r in x["lines"].values() if f"in: {n}" in (r.get("who") or {}))
                               for c, n in self.names.items() if c != i and any(f"in: {n}" in (r.get("who") or {}) for r in x["lines"].values())}
@@ -154,7 +156,7 @@ class SavedDesk(RuleDesk):
         self.funds0 = {w: d.funds for w, d in pages.items()}
 
     @staticmethod
-    def _find_lots(x: dict, until: int) -> None:
+    def _find_lots(x: dict, until: int, index: dict) -> None:
         tot: dict[str, float] = {}
         for w, r in x["lines"].items():
             for k, v in (r.get("who") or {}).items():
@@ -163,6 +165,7 @@ class SavedDesk(RuleDesk):
         if tot[out] < x["opening"] * 0.1:                               # wages, not a lot
             return
         inn = max((k for k in tot if k.startswith("in")), key=tot.get)
+        x["buy_line"], x["sell_line"] = out, inn
         buys = {w: r["who"][out] for w, r in x["lines"].items() if w > -6 and out in (r.get("who") or {})}
         sells = {w: r["who"][inn] for w, r in x["lines"].items() if w > 0 and inn in (r.get("who") or {})}
         during = [w for w in buys if w > 0]
@@ -172,11 +175,28 @@ class SavedDesk(RuleDesk):
             for w in range(1, until):
                 x["lots"][w] = (buys.get(w, cost), w in buys, w + gap, sells.get(w + gap, sale))
             cost, sale = buys[max(buys)], sells[max(sells)] if sells else sale
+            line = lambda k, w: (x["lines"].get(w, {}).get("who") or {}).get(k)  # noqa: E731
+            known = [(w, line(inn, w + gap) / line(out, w)) for w in range(-4, until) if line(out, w) and line(inn, w + gap)]
+            if known and index:                                         # what a lot sells for over its cost follows the price it was bought at
+                w_, r_ = known[0]
+                at = lambda w: index.get(w) or index[max(index)]        # noqa: E731
+                for w in range(1, until):
+                    c, was, due, s = x["lots"][w]
+                    x["lots"][w] = (c, was, due, s if was and due in sells else c * r_ * at(w_) / at(w))
+                sale = cost * r_ * at(w_) / at(until)
             for w in range(until, 27):                                  # it goes on buying after the quarter, if its lots still fit
                 x["lots"][w] = (cost, True, w + gap, sells.get(w + gap, sale))
         else:                                                           # a season: the lots are sold in the order they were bought
             for w, s in zip(sorted(during), [*sorted(sells), *[None] * len(during)]):
                 x["lots"][w] = (buys[w], True, s, sells.get(s, 0.0))
+            old_buys = {w: r["who"][out] for w, r in x["lines"].items() if w < -12 and out in (r.get("who") or {})}
+            old_sells = {w: r["who"][inn] for w, r in x["lines"].items() if w < -12 and inn in (r.get("who") or {})}
+            paid = any(inn in (x["lines"].get(w, {}).get("who") or {}) for w in range(-4, 2))
+            gap = next((g for g in range(4, 13) if old_buys and all(w + g in old_sells for w in old_buys)), None)
+            if paid and gap:                                            # an advance was paid: last year's lots it didn't buy this time were skipped
+                for w, c in old_buys.items():
+                    if 1 <= w + 52 <= until and w + 52 not in x["lots"]:
+                        x["lots"][w + 52] = (c, False, w + 52 + gap, old_sells[w + gap])
 
     @staticmethod
     def _unsold(stop: int | None, week: int) -> float:
@@ -207,7 +227,10 @@ class SavedDesk(RuleDesk):
                     x["bought" if fits else "skipped"] += 1
                 if fits != was_bought:                                  # bought now and not then, or the other way round
                     d += cost if fits else -cost
+                    adj = x.setdefault("adj", {})
+                    adj.setdefault(w, {})[x["buy_line"]] = cost if fits else -cost
                     if due:
+                        adj.setdefault(due, {})[x["sell_line"]] = sale if fits else -sale
                         x["sales_due"][due] = x["sales_due"].get(due, 0.0) + (-sale if fits else sale)
             for c, pays in (x.get("customers") or {}).items():          # its customers on this book: then against now
                 now = self.b[c]
@@ -259,6 +282,10 @@ class SavedDesk(RuleDesk):
             who = dict((r or {}).get("who") or {})
             if w in done and w >= 1:                                    # other sales or purchases than then: one line that says so
                 gap = done[w]["net"] - ((r["out"] or 0) - (r["in"] or 0) if r else 0.0)
+                for k, v in (x.get("adj") or {}).get(w, {}).items():     # lots bought now and not then, on their own lines
+                    who[k] = who.get(k, 0) + v
+                    gap -= v if k.startswith("out") else -v
+                who = {k: v for k, v in who.items() if v > 1}
                 key = "out: Other inputs" if gap > 0 else "in: Counter sales"
                 if abs(gap) > 50:
                     who[key] = who.get(key, 0) + abs(gap)
@@ -266,6 +293,8 @@ class SavedDesk(RuleDesk):
         return {"rows": rows}
 
     def _t_read_page(self, page: str) -> dict:
+        if page == "market" and isinstance(self.market, dict) and isinstance(self.market.get("prices"), list):   # as far ahead as the run showed it
+            return {**self.market, "prices": [r for r in self.market["prices"] if r["week"] <= self.week + 5]}
         return {"text": self.pages.get(page, "")}
 
     def _t_send_officer(self, borrower: str) -> dict:

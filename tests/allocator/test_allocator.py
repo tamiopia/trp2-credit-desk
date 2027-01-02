@@ -2,7 +2,7 @@
 from conftest import desk, judgment
 from credit_desk.allocator import node
 from credit_desk.memory.node import remember
-from credit_desk.schemas import Signals
+from credit_desk.schemas import Group, Signals
 
 
 def rows(*rs, funds, week=1):
@@ -119,3 +119,11 @@ def test_in_the_last_week_free_money_becomes_room_for_the_carried_only(ctx):
     failing(ctx, "B02")
     out = work(ctx, d, js, {"B01": [4000] * 14, "B02": [4300] * 14})
     assert out["B02"].amount == 4000 and out["B01"].amount == 8000
+
+
+def test_what_a_group_may_not_have_goes_to_the_others(ctx):
+    d, js = rows(("B01", 5000, 5000, 0, 0, 5), ("B02", 4000, 4000, 0, 0, 5), ("B03", 3000, 3000, 0, 0, 5), funds=14000)
+    d.borrower_cap = 10000
+    paths = {"B01": [8000] * 20, "B02": [4000] * 20, "B03": [4800] * 20}
+    out = work(ctx, d, js, paths, groups=[Group(group_id="G", members=["B01", "B02"])])
+    assert out["B01"].amount + out["B02"].amount <= 10000 and out["B03"].amount >= 3900

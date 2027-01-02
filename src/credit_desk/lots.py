@@ -3,7 +3,8 @@
 The handbook names the goods. A lot that doesn't fit under the limit is skipped with the sale it would have made,
 and only skipping one that would have sold at a profit costs the borrower some of its worth. So room for lots is asked
   for one that buys all year   when what its last lots sold for, over what a lot costs at this week's market price, is above 1
-  for one that buys in season  when its buyer has paid an advance (the coffee house in the closed files had none)
+  for one that buys in season  when its buyer has paid an advance, as its account or the officer's note shows (the coffee
+                               house in the closed files had none)
 Its other bills are counted apart, so that they can be met without paying for lots nobody should buy.
 """
 from __future__ import annotations
@@ -79,6 +80,14 @@ def pay(lot: dict[str, Any], index: dict[int, float], week: int, advance: bool) 
     return share * (index[w] / now if now and w in index else 1.0) >= 1.0
 
 
+def advanced(lot: dict[str, Any], week: int) -> bool:
+    """Has its buyer paid in the last twelve weeks with no lot behind it? Only for one that bought none lately: then that
+    money is an advance on this season's lots."""
+    if any(week - 12 - lot["gap"] <= w < 1 for w in lot["costs"]):
+        return False
+    return any(week - 12 <= w < week and w - lot["gap"] not in lot["costs"] for w in lot["sales"])
+
+
 def without(series: list[dict[str, Any]], lot: dict[str, Any]) -> list[dict[str, Any]]:
     """The account without its lots and their sales."""
     out = []
@@ -96,6 +105,6 @@ def still_to_sell(lot: dict[str, Any], week: int) -> dict[int, float]:
 
 
 def size(lot: dict[str, Any], week: int) -> float:
-    """What one lot costs now: the last ones bought, or those of the same weeks a year ago."""
-    near = [c for w, c in sorted(lot["costs"].items()) if w >= week - 8] or [c for w, c in lot["costs"].items() if w < week - YEAR + 26]
+    """What one lot costs now: the last ones bought in the half year behind us, or those of the same weeks a year ago."""
+    near = [c for w, c in sorted(lot["costs"].items()) if w > week - YEAR + 26] or [c for w, c in lot["costs"].items() if w < week - YEAR + 26]
     return max(near[-4:]) if near else 0.0
