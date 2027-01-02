@@ -138,3 +138,22 @@ def test_a_lot_that_pays_comes_before_spare_room_for_later_weeks(ctx):
                pages={"handbook": "Oil is bought in whole lots: a lot that doesn't fit is skipped.", "market": market})
     assert in_use(out) <= 22300 and out["B02"].amount >= 18000
     assert out["B01"].amount >= 3500, out["B01"].amount             # room for a lot, out of what was spare room for the other
+
+
+def test_lots_already_held_are_not_counted_twice_once_limits_are_about_to_freeze(ctx):
+    """Buys a lot for 2000 every week and sells it eight weeks later: what it has drawn holds its eight lots already."""
+    week = int(ctx.policy["quarter"]["weeks"]) - 1
+    st = statement(lambda w: [("out", "Oil imports", 2000), ("in", "Oil buyers", 2200), ("out", "Wages and rent", 50)], range(-55, week))
+    remember(ctx, "lots", "B01", {"buy": "out: Oil imports", "sell": "in: Oil buyers", "gap": 8})       # as found in an earlier week
+    d, js = rows(("B01", 18000, 18000, 0, 0, 5), ("B02", 10000, 10000, 0, 0, 5), funds=60000, week=week)
+    out = work(ctx, d, js, {"B01": [18000] * 20, "B02": [10000] * 20}, records={"B01": {"statement": st, "file": {"sector": "Oil"}}, "B02": {}},
+               pages={"handbook": "Oil is bought in whole lots: a lot that doesn't fit is skipped.",
+                      "market": {"prices": [{"week": w, "index": 100} for w in range(-20, week + 3)]}})
+    assert 18000 + 2000 <= out["B01"].amount < 18000 + 3 * 2000, out["B01"].amount
+
+
+def test_the_next_week_of_one_unlikely_to_live_comes_before_the_later_weeks_of_others(ctx):
+    d, js = rows(("B01", 5000, 5000, 0, 0, 5), ("B02", 4000, 4000, 0, 300, 90), funds=10000)
+    assert js[1].outlook_pct > ctx.policy["allocation"]["support_below_outlook_pct"]
+    out = work(ctx, d, js, {"B01": [5000, 9000, 9000], "B02": [4300] * 3})
+    assert out["B02"].amount >= 4300 and out["B01"].amount > 5100 and in_use(out) <= 10000

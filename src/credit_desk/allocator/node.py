@@ -13,7 +13,7 @@ The funds are shared in this order, and a raise never goes past what is free:
   1. what is drawn, whoever owes it: it can't be taken back
   2. the needs of carried borrowers: everybody's next week, then the later weeks of the sound, then of the doubtful. When
      they don't all fit, first those that save the most (the worth in the file and the loan that would be lost) for each
-     birr of room. One past support_below_outlook_pct comes last of all
+     birr of room. One past support_below_outlook_pct comes last in both
   3. room for lots that pay, as many as still fit in the weeks until they are sold: a lot skipped is lost for good
   4. something in hand for the later weeks (need_buffer_pct, weak_buffer_pct)
   5. the room borrowers had already
@@ -230,6 +230,8 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     sound, doubtful = [b for b in order if b not in doubted], [b for b in order if b in doubted]
     for b in order if left > 0 else ():                     # 2. everybody's next week first
         give(b, next_week[b] * small[b])
+    for b in sorted(hopeless, key=saves, reverse=True) if left > 0 else ():     # ...those least likely to live after the others
+        give(b, next_week[b] * small[b])
     for b in sound if left > 0 else ():                     # ...with something in hand for the sound
         give(b, next_week[b] * top[b] / max(1.0, need[b]))
     for group in (sound, doubtful):                         # ...then their later weeks, the sound before the doubtful
@@ -248,7 +250,10 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
                 use += sum(after[o][0][t] if t < len(after[o][0]) else drawn[o] for o in after)
                 tight = max(tight, use)
             n = min(more, int(max(0.0, funds - tight) // cost))
-            if n:
+            if n and freeze and path[b]:                    # lots it holds are sold while it buys the next ones: the most at a time, and one bought before a sale comes in
+                top_up = max(p + cost * sum(1 for i in range(n) if i <= t < i + gap) for t, p in enumerate(path[b]))
+                give(b, max(need[b], top_up) * small[b] + cost)
+            elif n:
                 give(b, need[b] * small[b] + n * cost)
     for b in [*sound, *doubtful]:                           # 4. something in hand for the later weeks
         give(b, max(top[b], plan[b]))

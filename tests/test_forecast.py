@@ -1,4 +1,4 @@
-from credit_desk.forecast import need_path, weeks_to_read
+from credit_desk.forecast import need_path, pace, weeks_to_read
 
 
 def line(w, net):
@@ -38,3 +38,18 @@ def test_a_seasons_purchases_are_not_read_as_a_pace_that_goes_on():
         return {"week": w, "who": who, "in": 100.0, "out": sum(v for k, v in who.items() if k.startswith("out"))}
     for now in (8, 9, 10):
         assert max(need_path([week(w) for w in range(-55, now)], 1000, now, 10)) <= 1000 + 1500 * max(0, 9 - now)
+
+
+def with_new_line(name, paid):
+    """A steady account at week 10 with one more line, never seen before, in the weeks of `paid`."""
+    return [{"week": w, "who": {"out: Goods": 100.0, "in: Shops": 100.0, **({name: paid[w]} if w in paid else {})}} for w in range(-55, 10)]
+
+
+def test_a_new_cost_that_ended_is_not_carried_on():
+    assert pace(with_new_line("out: Roof repair", {6: 400.0, 7: 400.0, 8: 400.0}), 10, 4) == 0
+    assert pace(with_new_line("out: New rent", {6: 400.0, 7: 400.0, 8: 400.0, 9: 400.0}), 10, 4) == 400
+
+
+def test_a_new_payer_counts_once_it_has_paid_two_weeks_running():
+    assert pace(with_new_line("in: New buyer", {8: 300.0, 9: 500.0}), 10, 4) == -300
+    assert pace(with_new_line("in: New buyer", {9: 500.0}), 10, 4) == 0

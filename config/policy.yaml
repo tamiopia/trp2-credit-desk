@@ -8,7 +8,7 @@ allocation:                   # limits follow what each borrower is forecast to 
   need_buffer_pct: 10         # ...and for the sound: next week's before anybody's later weeks, the rest after lots that pay
   weak_buffer_pct: 5          # the same for the doubtful
   risky_outlook_pct: 35       # an outlook at or above this is doubtful, unless a plain sign says it is sound
-  support_below_outlook_pct: 85   # a doubtful one is raised only once it is short, and above this outlook after everybody else...
+  support_below_outlook_pct: 85   # a doubtful one is raised only once it is short, and above this outlook after everybody else in each step...
   support_most_pct: 25        # ...up to this much over its first limit in all, and what its buyers on our book leave it
   freeze_lead_weeks: 4        # this many weeks before limits freeze, they are set for the need up to the valuation
   recovered_pct: 30           # share of a stopped borrower's loan that comes back (closed files: 15 to 46)

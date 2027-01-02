@@ -18,6 +18,8 @@ def pace(series: list[dict[str, Any]], week: int, trend_weeks: int, apart: set[s
     """How much more a week it borrows now than in the same weeks a year ago, line by line in its account. Each line counts
     with its middle week, and one that shows in few weeks (a season's sales, a lump) not at all, now or a year ago: last
     year's weeks carry it. A season's purchases in three of the last four weeks are no pace that goes on.
+    A line never seen before these weeks has no usual week yet: money in counts at the smaller of the last two weeks, and
+    money out no more than that, so a cost that ended isn't carried on.
     Lines of the names in `apart` are left out. None when the lines or last year's weeks aren't known."""
     lines = {int(r["week"]): r["who"] for r in series if r.get("week") is not None and r.get("who")}
     now = [w for w in range(week - trend_weeks, week) if w in lines]
@@ -32,8 +34,14 @@ def pace(series: list[dict[str, Any]], week: int, trend_weeks: int, apart: set[s
     def season(k: str) -> bool:
         return 0 < sum(1 for w in then if lines[w].get(k)) <= 0.6 * len(then)
 
+    def more(k: str) -> float:
+        if any(lines[w].get(k) for w in lines if w < week - trend_weeks):
+            return usual(now, k) - usual(then, k)
+        last = min(lines[w].get(k) or 0.0 for w in now[-2:])
+        return min(last, usual(now, k)) if k.startswith("out") else last
+
     names = {k for w in now + then for k in lines[w] if k.partition(": ")[2].strip().lower() not in apart}
-    return sum((usual(now, k) - usual(then, k)) * (1 if k.startswith("out") else -1) for k in names if not season(k))
+    return sum(more(k) * (1 if k.startswith("out") else -1) for k in names if not season(k))
 
 
 def need_path(series: list[dict[str, Any]], need: float | None, week: int, ahead: int, trend_weeks: int = 4,
