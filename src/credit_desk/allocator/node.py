@@ -22,6 +22,8 @@ borrower is over its limit or keeps suppliers waiting, since weeks over the limi
 borrower whose outlook is past support_below_outlook_pct is let go instead.
 A healthy borrower is never cut below what it is forecast to need at any time up to the valuation, a season
 months away included: once the desk is over its funds, room taken too early can't be given back.
+A borrower the judge wants to hold is cut only to get back within the desk's funds, never to pay for another
+borrower's raise.
 A raise is bounded by the desk's funds and the central bank's cap, nothing else.
 """
 from __future__ import annotations
@@ -55,6 +57,7 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     drawn = {b: r.drawn or 0.0 for b, r in rows.items()}
     outlook = {b: js[b].outlook_pct if b in js else 50.0 for b in rows}
     stand = {b: standing(r, outlook[b], ctx) for b, r in rows.items()}
+    held = {b for b in rows if b in js and js[b].decision == "hold"}     # cut only to get back within funds
 
     ahead = int(cfg.get("need_weeks_ahead", 3))
     raises_left = int((ctx.policy.get("quarter") or {}).get("weeks", 13)) - int(state.get("week") or 0)   # weeks after this one in which limits can move
@@ -114,9 +117,10 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     def total() -> float:
         return sum(drawn[b] if closed(rows[b]) else max(v, drawn[b]) for b, v in plan.items())
 
-    def coming() -> float:
-        """Funds in use a few weeks on, if nothing else is done."""
-        return sum(drawn[b] if closed(rows[b]) else max(v, drawn[b], soon[b]) for b, v in plan.items())
+    def coming(raises: bool = True) -> float:
+        """Funds in use a few weeks on, if nothing else is done. Without raises: if nobody is raised either."""
+        return sum(drawn[b] if closed(rows[b]) else max(v if raises else min(v, old[b]), drawn[b], soon[b])
+                   for b, v in plan.items())
 
     def take(b: str, down_to: float, over: float, used: dict[str, float]) -> None:
         """Lower a limit by what that really frees: nothing under what is, or soon will be, drawn."""
@@ -128,7 +132,7 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     healthy = [b for b in by_risk if stand[b] == "healthy"]
     for b in weak:                                          # 1. the riskiest borrowers' unused room
         if b not in support:
-            take(b, floor(b), max(0.0, coming() - funds), soon)
+            take(b, floor(b), max(0.0, coming(raises=b not in held) - funds), soon)
     for b in by_risk:                                       # 2. growth
         if plan[b] > old[b] and b not in support and b not in give_back and b not in short:
             take(b, old[b], max(0.0, coming() - funds), soon)
@@ -140,7 +144,7 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
         take(b, old[b], max(0.0, coming() - funds), soon)
     for b in healthy:                                       # 4. healthy borrowers, down to their floor
         if b not in give_back and b not in short:
-            take(b, floor(b), max(0.0, coming() - funds), soon)
+            take(b, floor(b), max(0.0, coming(raises=b not in held) - funds), soon)
     def no_raises() -> float:
         return sum(drawn[b] if closed(rows[b]) else max(min(v, old[b]), drawn[b]) for b, v in plan.items())
 

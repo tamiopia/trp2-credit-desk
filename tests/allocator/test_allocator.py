@@ -138,3 +138,16 @@ def test_a_healthy_borrower_keeps_room_for_a_season_still_months_away(ctx):
     assert work(ctx, d, js, signals=[Signals(subject_id="B01", need_path=season)])["B01"].amount == 5280       # the 4,800 it will need, and a tenth
     after = [1300] * 11                                             # once it is over, the room the desk is short of is taken
     assert work(ctx, d, js, signals=[Signals(subject_id="B01", need_path=after)])["B01"].amount == 3000
+
+
+def test_a_borrower_the_judge_holds_is_not_cut_to_pay_for_a_raise(ctx):
+    d, js = rows(("B01", 6000, 6000, 0, 0, 5), ("B02", 8000, 4000, 0, 0, 60), funds=14000)
+    js[0].proposed_limit, js[0].decision = 8000.0, "raise"
+    out = work(ctx, d, js)
+    assert out["B01"].amount == 6000 and out["B02"].amount == 8000        # no money for the raise but its room: no raise
+    d.funds = 13000
+    out = work(ctx, d, js)
+    assert out["B01"].amount == 6000 and out["B02"].amount == 7000        # over its funds: only what gets it back under
+    d.funds, js[1].decision = 14000, "cut"
+    out = work(ctx, d, js)
+    assert out["B01"].amount == 8000 and out["B02"].amount == 6000        # the judge didn't want to hold it: as before
