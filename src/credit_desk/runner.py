@@ -29,6 +29,14 @@ def sqlite_store(path: Path) -> SqliteStore:
     return store
 
 
+def unallocated(desk, sent: list) -> tuple[float, float] | None:
+    """The desk's funds less what its limits use, before and after this week's moves. Below 0 no limit can be raised."""
+    if desk is None or desk.funds is None:
+        return None
+    new = {a.subject_id: a.amount for a in sent if a.action == "set_limit" and a.amount is not None}
+    return desk.funds - desk.in_use(), desk.funds - sum(max(new.get(b.borrower_id, b.limit or 0.0), b.drawn or 0.0) for b in desk.borrowers)
+
+
 class DeskRunner:
     def __init__(self, run_id: str, tools: Any, *, data_dir: Path | None = None, runs_dir: Path | None = None,
                  llm: Any = "default", settings: dict | None = None, store: Any = None):
@@ -85,6 +93,10 @@ class DeskRunner:
         else:
             summary = (f"week {out.get('week')}: {len(sent)} moves sent, {len(fixed)} corrected by checks, "
                        f"{len(held)} held for review, {len(out.get('errors', []))} errors")
+            free = unallocated(out.get("desk"), sent)
+            if free:
+                summary += f", unallocated {free[0]:.0f} before our moves and {free[1]:.0f} after"
+                self.runlog.step("unallocated", week=out.get("week"), before=free[0], after=free[1])
         self.runlog.step("tick_done", tick_id=tick.tick_id, summary=summary, errors=out.get("errors", []))
         self.ctx.tracer.flush()
         return {"summary": summary, "state": out}
