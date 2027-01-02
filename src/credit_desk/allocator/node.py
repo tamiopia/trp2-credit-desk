@@ -230,8 +230,8 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     sound, doubtful = [b for b in order if b not in doubted], [b for b in order if b in doubted]
     for b in order if left > 0 else ():                     # 2. everybody's next week first
         give(b, next_week[b] * small[b])
-    for b in sorted(hopeless, key=saves, reverse=True) if left > 0 else ():     # ...those least likely to live after the others
-        give(b, next_week[b] * small[b])
+    for b in sorted(hopeless, key=saves, reverse=True) if left > 0 else ():     # ...those least likely to live after the others, no margin
+        give(b, next_week[b])
     for b in sound if left > 0 else ():                     # ...with something in hand for the sound
         give(b, next_week[b] * top[b] / max(1.0, need[b]))
     for group in (sound, doubtful):                         # ...then their later weeks, the sound before the doubtful
