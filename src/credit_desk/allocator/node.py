@@ -14,8 +14,9 @@ The funds are shared in this order, and a raise never goes past what is free:
   2. the needs of carried borrowers: everybody's next week, then the later weeks of the sound, then of the doubtful. When
      they don't all fit, first those that save the most (the worth in the file and the loan that would be lost) for each
      birr of room. One past support_below_outlook_pct comes last of all
-  3. room for lots that pay, as many as still fit in the weeks until they are sold
-  4. the room borrowers had already
+  3. room for lots that pay, as many as still fit in the weeks until they are sold: a lot skipped is lost for good
+  4. something in hand for the later weeks (need_buffer_pct, weak_buffer_pct)
+  5. the room borrowers had already
 Limits can't move after the last week, so from freeze_lead_weeks before it needs are counted up to the valuation, and what
 is left in the last week is shared out among the borrowers that are carried.
 """
@@ -231,15 +232,13 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
         give(b, next_week[b] * small[b])
     for b in sound if left > 0 else ():                     # ...with something in hand for the sound
         give(b, next_week[b] * top[b] / max(1.0, need[b]))
-    for group in (sound, doubtful):                         # ...then the later weeks and a little more, the sound before the doubtful
+    for group in (sound, doubtful):                         # ...then their later weeks, the sound before the doubtful
         for weeks in range(2, ahead + 1) if left > 0 else ():
             for b in group:
                 give(b, max([next_week[b], *path[b][:weeks]]) * small[b])
         for b in group:
             give(b, need[b] * small[b])
-        for b in group:
-            give(b, max(top[b], plan[b]))
-    for b in sorted((b for b in room if b in carried), key=saves, reverse=True):      # 3. lots that pay
+    for b in sorted((b for b in room if b in carried), key=saves, reverse=True):      # 3. lots that pay, before anybody's margin: a skipped one is lost for good
         if b in carried:
             cost, gap, more = room[b]
             tight = 0.0                                     # the fullest week until they are sold, if everyone gets what it needs
@@ -251,9 +250,11 @@ def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
             n = min(more, int(max(0.0, funds - tight) // cost))
             if n:
                 give(b, need[b] * small[b] + n * cost)
+    for b in [*sound, *doubtful]:                           # 4. something in hand for the later weeks
+        give(b, max(top[b], plan[b]))
     for b in sorted(hopeless, key=saves, reverse=True):     # ...and last, out of money nobody else needs, those least likely to live: what they need, no margin
         give(b, need[b])
-    for b in [*order, *hopeless]:                           # 4. the room they had
+    for b in [*order, *hopeless]:                           # 5. the room they had
         give(b, max(old[b], plan[b]))
     spare = funds - total()
     if left <= 0 and spare > 0:

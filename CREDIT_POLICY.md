@@ -14,7 +14,7 @@ accounts, the borrower's own story), what the officer saw, who owns it, and who 
 
 **Who gets the money when funds are short.** Limits follow what each borrower is forecast to need,
 not what it asks. Everybody's next week comes first, then the later weeks of the sound borrowers, then
-of the doubtful, then whole lots of goods that sell for more than they cost. Inside each group, the
+of the doubtful, then whole lots of goods that sell for more than they cost, and only then spare room. Inside each group, the
 one that saves most for each birr of room comes first. One that will probably stop comes last. Four
 weeks before limits freeze, they are set for the need up to the valuation.
 

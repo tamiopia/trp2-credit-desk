@@ -97,7 +97,7 @@ def answer_one(fd, relay: McpClient, mid: str, tool: str, args: dict, received: 
         sent = _reply(relay, payload)
         log(f"{tool} {mid}: endpoint_reply returned at +{time.time() - t0:.2f}s, status {sent.get('status', '?')}")
         if out is not None and tool != "status":
-            log(f"{tool} -> {json.dumps(out, default=str)[:160]}")
+            log(f"{tool} -> {json.dumps(out, default=str)[:360]}")
         _ack(relay, mid)
     except Unauthorized:
         log("relay answered 401: the endpoint key is wrong or revoked. Not retrying.")

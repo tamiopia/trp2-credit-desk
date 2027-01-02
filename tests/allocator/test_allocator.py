@@ -127,3 +127,14 @@ def test_what_a_group_may_not_have_goes_to_the_others(ctx):
     paths = {"B01": [8000] * 20, "B02": [4000] * 20, "B03": [4800] * 20}
     out = work(ctx, d, js, paths, groups=[Group(group_id="G", members=["B01", "B02"])])
     assert out["B01"].amount + out["B02"].amount <= 10000 and out["B03"].amount >= 3900
+
+
+def test_a_lot_that_pays_comes_before_spare_room_for_later_weeks(ctx):
+    ctx.policy["statement"]["weeks_wanted"] = 12
+    st = statement(lambda w: [("out", "Oil imports", 1000), ("in", "Oil buyers", 1100), ("out", "Wages and rent", 50)], [*range(-55, -25), *range(-11, 2)])
+    market = {"prices": [{"week": w, "index": 100} for w in range(-20, 5)]}
+    d, js = rows(("B01", 3000, 3000, 0, 0, 5), ("B02", 20000, 10000, 0, 0, 5), funds=22300, week=2)
+    out = work(ctx, d, js, {"B01": [3000] * 20, "B02": [10000, 10000, 18000, *[10000] * 17]}, records={"B01": {"statement": st, "file": {"sector": "Oil"}}, "B02": {}},
+               pages={"handbook": "Oil is bought in whole lots: a lot that doesn't fit is skipped.", "market": market})
+    assert in_use(out) <= 22300 and out["B02"].amount >= 18000
+    assert out["B01"].amount >= 3500, out["B01"].amount             # room for a lot, out of what was spare room for the other

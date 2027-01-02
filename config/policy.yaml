@@ -5,7 +5,7 @@
 allocation:                   # limits follow what each borrower is forecast to need, inside the desk's funds
   need_weeks_ahead: 3         # needs are met this many weeks ahead: everybody's next week first, then the sound, then the doubtful
   close_buffer_pct: 2         # over the forecast, for everyone...
-  need_buffer_pct: 10         # ...and for the sound, before anybody's later weeks
+  need_buffer_pct: 10         # ...and for the sound: next week's before anybody's later weeks, the rest after lots that pay
   weak_buffer_pct: 5          # the same for the doubtful
   risky_outlook_pct: 35       # an outlook at or above this is doubtful, unless a plain sign says it is sound
   support_below_outlook_pct: 85   # a doubtful one is raised only once it is short, and above this outlook after everybody else...
