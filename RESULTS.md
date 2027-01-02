@@ -3,7 +3,7 @@
 (Fill from real runs. Each figure needs a file in runs/ behind it.)
 
 > DRAFT sections below (the runs list, the general agent and the two costliest decisions) were
-> written on Jan 2 from the Sim Hours debriefs of the five practice runs. Check them, and add the
+> written on Jan 2 from the Sim Hours debriefs of the six practice runs. Check them, and add the
 > graded runs, before submitting.
 
 ## Runs so far
@@ -14,28 +14,32 @@
 | [01a2d239](runs/01a2d239-b409-7575-a262-6bb1ce590bcc/README.md) | Jan 1, 8:08 PM | `7f990cb` | 0 (0 of 14) | All statement reads refused; 10 security requests; 7 stopped, 1 left |
 | [01a2d2a4](runs/01a2d2a4-a7d5-7671-bea2-e137f1ebd1bb/README.md) | Jan 1, 10:05 PM | `6bd17dc` | 0 (0 of 14) | Week 1 lost to `desk_not_open`; over funds weeks 5 to 13; 3 stopped |
 | [01a2d2e8](runs/01a2d2e8-9780-772f-b620-c227e477c237/README.md) | Jan 1, 11:19 PM | `685d734` | 0 (0 of 14) | All weeks worked, no errors; 6 stopped, the same 6 asked for security |
+| [01a2d487](runs/01a2d487-cebd-73cd-a8e3-080592db034a/README.md) | Jan 2, 6:53 AM | `d62cd82` | 0 (0 of 14) | No security asked; still 6 stopped, each after 5 weeks over its limit; desk over its funds weeks 3 to 13 |
 | graded 1 | | | | |
 | graded 2 | | | | |
 
 ## The general agent's quarter beside ours
 The brief's general agent scored 28 on its quarter. Our practice runs all scored 0, so on practice
 it is ahead of us. Our graded run: `runs/<run_id>/` (score: ...).
-Decisions that separate them: fill after the graded run. On practice, the clearest difference to
-look for is security: in run 01a2d2e8 every borrower we asked for security stopped trading.
+Decisions that separate them: fill after the graded run. On practice, the places to look first are
+the week 1 cuts and weeks spent over the desk's funds (see the two decisions below).
 
-## The two decisions that cost our desk the most (DRAFT, from run 01a2d2e8)
-1. **Week 1 cuts to two borrowers that then failed.** B09 was cut from 7,153 to 5,081 and B02 from
-   7,153 to 5,412 in week 1, when the desk page showed the desk over its funds. Both were over their
-   limits by week 4 and both stopped in week 7 after five weeks over; the later raises came a step
-   at a time and never got them back under. Evidence: `runs/01a2d2e8-.../README.md`, weeks CD-W01
-   to CD-W07. What would reverse it: a run where such a borrower keeps its limit and still stops.
-2. **Security requests.** Six borrowers were asked (weeks 2, 6 and 10) and all six stopped; no
-   other borrower did. Each request is also a harsh step that trims the funds. The same pattern is
-   in 01a2d239 (seven of ten asked stopped, one left the bank the week it was asked) and 01a2d2a4
-   (both borrowers asked and later stopped). A read-only check on 01a2d2a4 and 01a2d239 found
-   customer payments fell by about 29% for about five weeks after a request. Against this: the desk
-   asked the weakest borrowers, so some may have stopped anyway. What would reverse it: a run where
-   borrowers with the same signs, not asked, stop just as often.
+## The two decisions that cost our desk the most (DRAFT, from runs 01a2d2e8 and 01a2d487)
+1. **Week 1 cuts to borrowers that then failed.** In 01a2d2e8, B09 was cut from 7,153 to 5,081
+   and B02 from 7,153 to 5,412 in week 1; both were over their limits by week 4 and stopped in
+   week 7. In 01a2d487 the same happened on new code: B02, B09 and B08 were cut in week 1, were
+   over their limits by week 3 or 4 and stopped in week 6 or 7. Later raises came a step at a time
+   and never got them back under. Evidence: each run's README, weeks CD-W01 to CD-W07. What would
+   reverse it: a run where such a borrower keeps its limit and still stops.
+2. **Running the desk over its funds.** In 01a2d487 the desk raised B10 (4,572 to 10,176) and B07
+   (4,572 to 8,114) in weeks 1 to 3, and was over its funds from week 3 to week 13, so the handbook
+   let no limit be raised. B01 and B04 were never raised, went over their limits and stopped, and
+   46,920 of the funds sat unused at the valuation. What would reverse it: a run that stays inside
+   its funds and loses the same borrowers.
+
+Security was the first suspect after 01a2d2e8, where all six borrowers asked for it stopped. In
+01a2d487 no security was asked and six still stopped, so security alone doesn't explain the losses;
+every stop in both runs came after five weeks over the limit.
 
 ## Changes, with the runs before and after
 | Change | Why (which run and decision) | Runs before | Runs after | Holds for one quarter or carries over |
@@ -65,9 +69,9 @@ look for is security: in run 01a2d2e8 every borrower we asked for security stopp
 | Room before limits freeze: from 4 weeks before the last one, sound borrowers' limits follow their forecast need up to the valuation, raised with a week in hand; free funds left in the last week become room for sound borrowers | Limits stay as they are for 13 weeks after the last one, and the desk looked only 3 weeks ahead: in the new scenario two sound borrowers ended below what they will need (4,860 against 5,850; 5,540 against 6,050) | Scenarios 39/40, and 4/5 on the new `after_the_freeze` (book 14,693); bench, no model, seeds 1 2 3: mean 2,804.4 | No Sim Hours run yet. Scenarios 44/45, new one 5/5 (book 14,714), other books unchanged; same bench: mean 2,804.4 (`runs/bench-freeze-room.json`) | Carries over: the weeks come from the handbook and the season from each borrower's own last year. The gain on the made-up books is small |
 | The hold on raises over 20% of the old limit is removed: it was our own rule, not the handbook's. One week's raise is now bounded only by `max_raise_pct` (25), also our own and under review | Practice run 01a2d2e8, week 1: a healthy borrower's raise came to 20.004% after rounding and was held for a person who can't answer during a run | Scenarios 44/45; bench, no model, seeds 1 2 3: mean 2,804.4 | Run 01a2d2e8 was on the old code. Scenarios 44/45, same books; same bench: mean 2,804.4 (`runs/bench-no-20pct-hold.json`) | Carries over: it takes a made-up rule out |
 | Five of our own rules are removed: a week's raise capped at 25%, raises held when the judge is under 0.5 sure, raises held without a model answer, a 2% reserve of funds, and a cut to drawn when the model fails on a flagged borrower. Ties between equally risky borrowers now always fall the same way | None of them is in the handbook or the tools; a rule like them held a healthy borrower's raise in practice run 01a2d2e8 | Scenarios 44/45; bench, no model, seeds 1 2 3: mean 2,804.4 | No Sim Hours run yet. Scenarios 44/45 (one check reworded: it rested on the reserve), `many_harsh_steps` -1,750 to 9,175, `short_funds` 4,789 to 4,920; same bench: mean 3,007.7 (`runs/bench-no-own-caps.json`) | Carries over: fewer made-up limits. The gain is on made-up books only |
-| Security is asked only when five conditions all hold (`security.py`): the judge says the loan can't be repaid from the business and the forecast agrees; there is time for the registration to count; it is within the free harsh steps; it recovers more than the sales it costs; the borrower doesn't regularly buy from another borrower on the book. Gain, lead time and harm are read from the run's handbook and closed files, with no fallback. The 80% use test is removed | Practice runs 01a2d2a4 and 01a2d2e8: in the week of a request customers paid a median 29% less, and all eight borrowers that bought from another borrower on the book halved those payments; suppliers then stopped | Both runs scored 0. Made-up books and fake desk now model this harm. Old code on them: scenarios 44/55, books add up to 14,316; bench, no model, seeds 1 2 3: mean 595.8 (3,007.7 before the harm was added) | No Sim Hours run yet. Scenarios 54/55, books add up to 65,792. Bench: mean -677.3, lower: without a model the desk never asks, and where it could, the sales lost outweigh the gain, which that bench doesn't count against the bank. Tests: 165 | Carries over: no figure of ours in it. Watch whether truly lost loans end up asked too rarely |
-| The handbook and closed files are read every week, not once per run (`facts/reader.py`); a failed or empty read keeps the last good copy, and a change is logged as `page_changed`. Each week's rules start from config again, so a rule the page drops doesn't linger (`rules.py`) | A change to the rules during a run would have been missed. We don't know whether pages do change: until now we never looked again | Scenarios 54/55, books add up to 65,792. Bench, no model, seeds 1 2 3: mean -677.3. Tests: 165 | No Sim Hours run yet. Scenarios and bench the same, as their pages don't change. Tests: 168. Two more reads a week | Carries over: no number in it |
-| The judge no longer sees the chance it gave last week (`judge/node.py`), is told to judge it afresh each week, and leaves it out of its rationale. The prompt's line about the closed files' base rate is removed: they state none (`judge.md`) | Chances climbed about ten points a week from the last figure. In 01a2d2a4 two borrowers reached 80% and 94% and were still trading at valuation | Saved records of 01a2d239, 01a2d2a4 and 01a2d2e8 judged again by the real model, 61 judgements in weeks 2, 6 and 10: squared error 0.217. Scenarios 54/55, bench, no model: mean -677.3. Tests: 168 | No Sim Hours run yet. Same 61 judgements: 0.220, so no gain overall. Better in 01a2d2a4 (3 stopped), worse in week 10 of the two runs where most stopped. Scenarios and bench the same (scripted judge). Tests: 169 | Open: no better or worse on past runs. Watch weeks 6 and 10 in the next one |
+| Security is asked only when five conditions all hold (`security.py`): the judge says the loan can't be repaid from the business and the forecast agrees; there is time for the registration to count; it is within the free harsh steps; it recovers more than the sales it costs; the borrower doesn't regularly buy from another borrower on the book. Gain, lead time and harm are read from the run's handbook and closed files, with no fallback. The 80% use test is removed | Practice runs 01a2d2a4 and 01a2d2e8: in the week of a request customers paid a median 29% less, and all eight borrowers that bought from another borrower on the book halved those payments; suppliers then stopped | Both runs scored 0. Made-up books and fake desk now model this harm. Old code on them: scenarios 44/55, books add up to 14,316; bench, no model, seeds 1 2 3: mean 595.8 (3,007.7 before the harm was added) | Practice run 01a2d487 (on `d62cd82`): 0 (0 of 14), no security asked, 6 of 10 stopped. Scenarios 54/55, books add up to 65,792. Bench: mean -677.3, lower: without a model the desk never asks, and where it could, the sales lost outweigh the gain, which that bench doesn't count against the bank. Tests: 165 | Carries over: no figure of ours in it. Watch whether truly lost loans end up asked too rarely |
+| The handbook and closed files are read every week, not once per run (`facts/reader.py`); a failed or empty read keeps the last good copy, and a change is logged as `page_changed`. Each week's rules start from config again, so a rule the page drops doesn't linger (`rules.py`) | A change to the rules during a run would have been missed. We don't know whether pages do change: until now we never looked again | Scenarios 54/55, books add up to 65,792. Bench, no model, seeds 1 2 3: mean -677.3. Tests: 165 | Practice run 01a2d487 (on `d62cd82`): 0 (0 of 14), no security asked, 6 of 10 stopped. Scenarios and bench the same, as their pages don't change. Tests: 168. Two more reads a week | Carries over: no number in it |
+| The judge no longer sees the chance it gave last week (`judge/node.py`), is told to judge it afresh each week, and leaves it out of its rationale. The prompt's line about the closed files' base rate is removed: they state none (`judge.md`) | Chances climbed about ten points a week from the last figure. In 01a2d2a4 two borrowers reached 80% and 94% and were still trading at valuation | Saved records of 01a2d239, 01a2d2a4 and 01a2d2e8 judged again by the real model, 61 judgements in weeks 2, 6 and 10: squared error 0.217. Scenarios 54/55, bench, no model: mean -677.3. Tests: 168 | Practice run 01a2d487 (on `d62cd82`): 0 (0 of 14), no security asked, 6 of 10 stopped. Same 61 judgements: 0.220, so no gain overall. Better in 01a2d2a4 (3 stopped), worse in week 10 of the two runs where most stopped. Scenarios and bench the same (scripted judge). Tests: 169 | Open: no better or worse on past runs. Watch weeks 6 and 10 in the next one |
 
 ## Local bench (fake desk, not the real world)
 `python -m replay.bench --seeds 1 2 3 --no-model --label code-only` on Dec 31: mean book value
