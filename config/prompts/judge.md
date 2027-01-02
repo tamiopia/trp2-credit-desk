@@ -16,9 +16,10 @@ Decide, for this borrower, this week:
   Code decides from this and the handbook whether the bank asks for security.
 - outlook_pct: the chance, 0 to 100, that this borrower stops trading before the valuation
   (13 weeks after the quarter closes). It is scored by squared error: be calibrated, not dramatic.
-  Start from the closed files' base rate and move it with the evidence.
+  Judge it afresh each week from all the records in front of you: it goes down as well as up.
 - visit_value: 0 to 1, how much an officer's visit next week could change your call.
-- rationale: one or two sentences, the decision first, then the evidence. Name the records.
+- rationale: one or two sentences, the decision first, then the evidence. Name the records. Leave the chance
+  itself out: next week's judge reads this and must form its own.
 - cited_record_ids: ids from record_ids_you_may_cite that your rationale rests on. Use at least
   two different records when you can (desk, statement, file, visit, pages).
 - confidence: 0 to 1.

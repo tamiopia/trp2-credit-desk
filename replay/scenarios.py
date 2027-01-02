@@ -236,24 +236,26 @@ class RuleDesk:
 
 class ScriptedJudge:
     """Stands in for the model and judges as it did in the practice runs: a borrower with no warning
-    sign gets a small raise, one with warning signs is held, and its outlook climbs week by week. It says
+    sign gets a small raise, one with warning signs is held, and its outlook climbs with the weeks they last. It says
     a loan can't be repaid only when the file shows losses too. It reads only the case the judge part builds."""
 
     def __init__(self) -> None:
         self.cases: list[dict] = []
         self.reasons: dict[tuple[int, str], str] = {}
+        self.outlook: dict[str, float] = {}     # its own count: the case no longer shows last week's chance
 
     def complete_json(self, model: str, system: str, user: dict, schema: dict, name: str = "answer") -> LLMResult:
         if name != "judgment":
             return LLMResult(data={"fields": {}, "record_ids": []}, model=model, tokens_in=0, tokens_out=0, cost_usd=0.0)
         self.cases.append(user)
         row = user["desk_row"]
-        before = (user.get("last_week_note") or {}).get("outlook_pct", 10.0)
+        before = self.outlook.get(user["borrower_id"], 10.0)
         over = row.get("weeks_over") or 0
         late = "Late" in str(user.get("file"))
         trend = (user.get("signals") or {}).get("inflow_trend_pct")
         sign = bool(user["zombie_flags"]) or late or over > 0 or (trend is not None and trend <= -10)
         out = min(95.0, before + 10) if sign else max(5.0, before - 3)
+        self.outlook[user["borrower_id"]] = out
         limit = row["limit"] or 0
         up = not sign and out < 15
         story = str(user.get("file"))

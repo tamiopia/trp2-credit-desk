@@ -77,3 +77,13 @@ def test_a_borrower_that_left_the_bank_costs_no_call_and_is_filed_low(ctx, fake_
     j = {x.subject_id: x for x in node(st, ctx)["judgments"]}
     assert j["B01"].outlook_pct == 1 and j["B01"].can_repay == "unsure"
     assert [c["user"]["borrower_id"] for c in ctx.llm.calls] == ["B02"]
+
+
+def test_the_judge_is_not_shown_the_chance_it_gave_last_week(ctx):
+    from credit_desk.judge.node import build_case
+    from credit_desk.memory.node import remember
+
+    st = state()
+    assert build_case(st, "B01", ctx)[0]["last_week_note"] is None
+    remember(ctx, "notes", "B01", {"week": 1, "limit_sent": 900, "decision": "hold", "outlook_pct": 64.0, "why": "a payer is late", "flags": []})
+    assert build_case(st, "B01", ctx)[0]["last_week_note"] == {"week": 1, "limit_sent": 900, "decision": "hold", "why": "a payer is late", "flags": []}

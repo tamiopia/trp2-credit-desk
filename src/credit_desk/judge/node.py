@@ -2,7 +2,7 @@
 
 Each borrower gets its own slice: its desk row, the signals worked out in code, its statement's
 last weeks, its file (trimmed), settled disagreements, zombie flags, its chain neighbours, last
-week's note from memory, what the officer saw, and the handbook. The funds total and other
+week's note from memory (without the chance it gave, so each week's is judged afresh), what the officer saw, and the handbook. The funds total and other
 borrowers' raw records are kept out. The model answers in a strict schema; an answer that cites no
 record id from the slice is dropped. When the model is missing or fails, the code holds the limit
 (never raises) and uses the base rate for the outlook.
@@ -90,7 +90,7 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
         "limit_we_cut_recently_from": squeezed(row, ctx),
         "zombie_flags": [z.reason for z in state.get("zombies", []) if z.subject_id == bid],
         "neighbours": neigh, "group_members": group,
-        "last_week_note": recall(ctx, "notes", bid),
+        "last_week_note": {k: v for k, v in (recall(ctx, "notes", bid) or {}).items() if k != "outlook_pct"} or None,
         "officer_visit": {"week": visit.get("week"), "seen": _trim(visit.get("result"), most)} if visit else None,
         "officer_reading": next((n.fields for n in state.get("notes", []) if n.subject_id == bid), None),
         "handbook": _trim(pages.get("handbook"), most),
