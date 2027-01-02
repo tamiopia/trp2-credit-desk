@@ -39,7 +39,7 @@ def _quarter_with(tmp_path, fake_llm, settings_features):
     s = load_settings()
     s["features"] = settings_features
     llm = fake_llm(fn=lambda u: {"decision": "hold", "proposed_limit": (u["desk_row"] or {}).get("limit") or 0,
-                                 "ask_security": False, "outlook_pct": 10, "visit_value": 0.3, "rationale": "Hold.",
+                                 "can_repay": "yes", "outlook_pct": 10, "visit_value": 0.3, "rationale": "Hold.",
                                  "cited_record_ids": u["record_ids_you_may_cite"][:2], "confidence": 0.7,
                                  "borrower_explanation": "Nothing changed."})
     desk = FakeDesk(seed=3)

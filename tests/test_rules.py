@@ -20,6 +20,15 @@ def test_the_handbooks_numbers_go_over_the_fallbacks_and_an_unstated_rule_keeps_
     assert says["moves.harsh_max"]["from"] == "handbook" and says["allocation.stops_after_weeks_over"]["from"] == "config"
 
 
+def test_a_handbook_that_changes_during_the_run_changes_the_rules_and_a_dropped_one_goes_back_to_config(ctx):
+    before = ctx.policy["moves"]["harsh_max"]
+    learn(ctx, "Funds are trimmed for each harsh step after the fourth within six weeks. Visits: three a week.")
+    assert ctx.policy["moves"]["harsh_max"] == 4
+    says = learn(ctx, "Visits: one a week.")
+    assert ctx.policy["officer"]["visits_per_week"] == 1 and ctx.policy["moves"]["harsh_max"] == before
+    assert says["moves.harsh_max"] == {"value": before, "fallback": before, "from": "config"}
+
+
 def test_a_page_that_states_nothing_or_nonsense_changes_nothing():
     assert from_handbook("") == from_handbook("Visits: 900 a week. Outlooks matter.") == {}
 

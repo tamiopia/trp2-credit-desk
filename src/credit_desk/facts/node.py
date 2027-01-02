@@ -45,7 +45,7 @@ def weeks_wanted(ctx: DeskContext, week: int, borrowers: int) -> list[int]:
     most = ctx.extras.get("max_calls")
     quarter = int((ctx.policy.get("quarter") or {}).get("weeks", 13))
     extra = borrowers * (last // max(1, statement_weeks(ctx)) + 2)
-    if not cfg.get("last_year", True) or (most and most < quarter * (3 * borrowers + 5) + extra):
+    if not cfg.get("last_year", True) or (most and most < quarter * (3 * borrowers + 7) + extra):
         last = -999
     return weeks_to_read(week, back, last, trend, earliest)
 
@@ -118,7 +118,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     ctx.extras["week"] = week
     for bid, account in got["accounts"].items():
         remember(ctx, "accounts", bid, {"id": bid, "weeks": [account[w] for w in sorted(account)]})
-    rules = learn(ctx, shape.to_text(got["pages"].get("handbook")))
+    rules = learn(ctx, shape.to_text(got["pages"].get("handbook")), shape.to_text(got["pages"].get("closed-files")))
     if ctx.runlog:
         learnt = recall(ctx, "rules", "statement_weeks") or {"weeks": statement_weeks(ctx), "from": "tool" if tool_weeks(ctx) else "config"}
         ctx.runlog.write_json("rules.json", {**rules, "statement.weeks": {"value": learnt["weeks"], "from": learnt["from"]}})

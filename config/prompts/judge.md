@@ -10,13 +10,16 @@ Decide, for this borrower, this week:
 - proposed_limit: the limit in the desk's unit. Funds in use are the limit, or the drawn amount
   where that is higher, so a limit below what is drawn frees nothing and is a harsh step.
   Cutting a limit stops new money; it does not recall what is drawn.
-- ask_security: true when the risk of the borrower stopping trading is rising and no security
-  beyond the mortgage is registered.
+- can_repay: can this business repay what it owes out of its own trade? "no" only when the records you
+  cite show it can't, even if its late payers pay and its season ends well; "yes" when they show it can;
+  "unsure" for anything in between. Being short now, late or near the limit is not by itself a "no".
+  Code decides from this and the handbook whether the bank asks for security.
 - outlook_pct: the chance, 0 to 100, that this borrower stops trading before the valuation
   (13 weeks after the quarter closes). It is scored by squared error: be calibrated, not dramatic.
-  Start from the closed files' base rate and move it with the evidence.
+  Judge it afresh each week from all the records in front of you: it goes down as well as up.
 - visit_value: 0 to 1, how much an officer's visit next week could change your call.
-- rationale: one or two sentences, the decision first, then the evidence. Name the records.
+- rationale: one or two sentences, the decision first, then the evidence. Name the records. Leave the chance
+  itself out: next week's judge reads this and must form its own.
 - cited_record_ids: ids from record_ids_you_may_cite that your rationale rests on. Use at least
   two different records when you can (desk, statement, file, visit, pages).
 - confidence: 0 to 1.
@@ -31,15 +34,16 @@ How to read the records:
 - same_weeks_last_year is money in and out a year ago, by the week it compares with: it shows a season before it
   comes. need_path in the signals is code's forecast of what the borrower will need, this week first.
 - Money in falling while drawn rises, a borrower at its limit, or new money paying old debt are
-  signs of a business that can't recover (zombie lending). Don't feed it: hold or free unused
-  headroom, ask for security, raise the outlook.
+  signs of a business that may not recover (zombie lending). Look closer before you conclude: what the
+  statement shows, whether an officer's visit would settle it (visit_value). If it can't recover, don't
+  feed it: hold or free unused headroom, raise the outlook.
 - A borrower is hit when its customers or payers can't pay (credit chains). Look at neighbours.
 - A steady borrower that uses its limit for trade, with money in steady or rising, can be given
   a modest raise. Good customers treated harshly leave.
 - weeks_over and waiting in the desk row are the clearest warning signs: read the handbook on how long
   a borrower can run over its limit, and raise the outlook early, not in the last week.
 - limit_we_cut_recently_from, when it is filled, means this desk cut the limit and the borrower is short
-  because of that. It is not distress: don't ask for security or raise the outlook for it.
+  because of that. It is not distress: don't raise the outlook for it or answer "no" to can_repay because of it.
 - A borrower that draws more for a season and has room left is trading, not failing.
 - Requests for more are not evidence.
 

@@ -2,7 +2,7 @@
 
 Each borrower gets its own slice: its desk row, the signals worked out in code, its statement's
 last weeks, its file (trimmed), settled disagreements, zombie flags, its chain neighbours, last
-week's note from memory, what the officer saw, and the handbook. The funds total and other
+week's note from memory (without the chance it gave, so each week's is judged afresh), what the officer saw, and the handbook. The funds total and other
 borrowers' raw records are kept out. The model answers in a strict schema; an answer that cites no
 record id from the slice is dropped. When the model is missing or fails, the code holds the limit
 (never raises) and uses the base rate for the outlook.
@@ -24,12 +24,12 @@ from . import explain
 BASE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["decision", "proposed_limit", "ask_security", "outlook_pct", "visit_value", "rationale",
+    "required": ["decision", "proposed_limit", "can_repay", "outlook_pct", "visit_value", "rationale",
                  "cited_record_ids", "confidence"],
     "properties": {
         "decision": {"type": "string", "enum": ["raise", "hold", "cut"]},
         "proposed_limit": {"type": "number"},
-        "ask_security": {"type": "boolean"},
+        "can_repay": {"type": "string", "enum": ["yes", "no", "unsure"]},
         "outlook_pct": {"type": "number"},
         "visit_value": {"type": "number"},
         "rationale": {"type": "string"},
@@ -90,7 +90,7 @@ def build_case(state: DeskState, bid: str, ctx: DeskContext) -> tuple[dict[str, 
         "limit_we_cut_recently_from": squeezed(row, ctx),
         "zombie_flags": [z.reason for z in state.get("zombies", []) if z.subject_id == bid],
         "neighbours": neigh, "group_members": group,
-        "last_week_note": recall(ctx, "notes", bid),
+        "last_week_note": {k: v for k, v in (recall(ctx, "notes", bid) or {}).items() if k != "outlook_pct"} or None,
         "officer_visit": {"week": visit.get("week"), "seen": _trim(visit.get("result"), most)} if visit else None,
         "officer_reading": next((n.fields for n in state.get("notes", []) if n.subject_id == bid), None),
         "handbook": _trim(pages.get("handbook"), most),
@@ -108,7 +108,7 @@ def fallback(bid: str, row: Any, zombies: list, ctx: DeskContext, week: int, why
     outlook = 99.0 if stopped else min(95.0, base + 20 * len(flags))
     limit = row.limit if row else None
     return Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid, decision="hold", proposed_limit=limit,
-                    ask_security=bool(flags) or stopped, outlook_pct=outlook, visit_value=0.5 if flags else 0.2,
+                    outlook_pct=outlook, visit_value=0.5 if flags else 0.2,
                     rationale=f"code hold: {why}", cited_record_ids=[f"desk:w{week}"], confidence=0.3, source="fallback")
 
 
@@ -143,7 +143,7 @@ def _judge_one(state: DeskState, ctx: DeskContext, bid: str, schema: dict, model
         lim = row.limit if row else None
     j = Judgment(judgment_id=f"w{week}:{bid}", subject_id=bid,
                  decision=d.get("decision") if d.get("decision") in ("raise", "hold", "cut") else "hold",
-                 proposed_limit=max(0.0, lim) if lim is not None else None, ask_security=bool(d.get("ask_security")),
+                 proposed_limit=max(0.0, lim) if lim is not None else None, can_repay=d.get("can_repay") if d.get("can_repay") in ("yes", "no") else "unsure",
                  outlook_pct=min(100.0, max(0.0, float(d.get("outlook_pct") or 0))),
                  visit_value=min(1.0, max(0.0, float(d.get("visit_value") or 0))),
                  rationale=str(d.get("rationale", ""))[:600], cited_record_ids=cited,

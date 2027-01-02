@@ -1,7 +1,7 @@
 """Scheduler: sends the week's moves, each once.
 
-Order: limits that go down first (they free funds), then the rest; security where the judge asked
-of a weak borrower (risk.py) and none is registered yet, at most the harsh steps left in the window; two officer visits to the borrowers where a visit could change the
+Order: limits that go down first (they free funds), then the rest; security only where
+every condition in security.py holds, at most the harsh steps left in the window; two officer visits to the borrowers where a visit could change the
 call most, those never visited first and repeats of an unchanged report last; outlooks in the weeks set in policy.yaml.
 A limit that stays as it is isn't sent, and nothing goes to a borrower that stopped trading: the
 run closes its file, and each call costs time the week doesn't have.
@@ -16,23 +16,13 @@ from typing import Any
 from ..memory.node import recall, remember
 from ..risk import closed, harsh_left, standing
 from ..schemas import ScheduledAction
+from ..security import reasons_against
 from ..state import DeskContext, DeskState
 from ..tools.mcp import Unauthorized
 
 
 def idempotency_key(*parts: Any) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:24]
-
-
-def secured(row: Any) -> bool:
-    return bool(row and "regist" in (row.security or "").lower())
-
-
-def pressed(row: Any, ctx: DeskContext) -> bool:
-    """Short of money today. One with plenty of room left isn't, whatever its trend: a season looks like that,
-    and a good customer may leave when asked for security."""
-    use = float((ctx.policy.get("moves") or {}).get("security_use_pct", 80)) / 100.0
-    return bool(row.weeks_over or row.waiting or (row.drawn or 0.0) >= (row.limit or 0.0) * use)
 
 
 def why_move(old: float, new: float, j: Any, note: str) -> str:
@@ -77,9 +67,11 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
             harsh=harsh_cut(row, amount, ctx), args={"from": old, "standing": standing(row, j.outlook_pct if j else 0.0, ctx)})))
     acts += [a for _, a in sorted(limits, key=lambda x: x[0])]          # cuts first
     steps = harsh_left(ctx, week) - sum(1 for _, a in limits if harsh_cut(desk.row(a.subject_id), a.amount, ctx))
-    ask = [bid for bid, j in js.items() if j.ask_security and standing(desk.row(bid), j.outlook_pct, ctx) == "weak"
-           and pressed(desk.row(bid), ctx) and not secured(desk.row(bid)) and not recall(ctx, "security", bid)]
+    against = {bid: reasons_against(bid, state, ctx) for bid in js}
+    ask = [bid for bid, no in against.items() if not no]
     ask.sort(key=lambda b: -js[b].outlook_pct * (desk.row(b).drawn or 0.0))      # where most could be lost
+    if ctx.runlog:
+        ctx.runlog.write_week(week, "security.json", {"ask": ask[:max(0, steps)], "harsh_steps_left": steps, "against": against})
     for bid in ask[:max(0, steps)]:
         j = js[bid]
         acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",

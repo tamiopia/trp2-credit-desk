@@ -36,7 +36,6 @@ statement:
 moves:
   harsh_step_pct: 3           # (run) below drawn and more than 3% under the old limit is a harsh step
   harsh_ok_outlook_pct: 70    # a harsh step goes out only when the judge's outlook is at least this
-  security_use_pct: 80        # security only of one over its limit, behind with suppliers, or using this much of it
   harsh_max: 2                # (run) each harsh step after the second...
   harsh_window_weeks: 4       # (run) ...within four weeks trims the desk's funds, so the desk takes no more than that
 
