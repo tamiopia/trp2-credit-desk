@@ -25,7 +25,8 @@ citing records, that the loan can't be repaid from the business, and the forecas
 time for the registration to count; it stays within the harsh steps that cost no funds; it adds more
 to the money recovered than the sales the borrower would lose; and the borrower doesn't regularly buy
 from another borrower on our book. The figures come from the handbook and closed files; if one is
-missing, the desk doesn't ask.
+missing, the desk doesn't ask. One with a plain failing sign from the
+closed files is asked at once, if there is time to register and no other borrower on our book is hurt.
 
 **What changes its mind.** Money in recovering for four weeks, a visit showing normal trade, or a
 neighbour's payer paying again.
