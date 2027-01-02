@@ -20,6 +20,8 @@ counted as it will be funds_weeks_ahead from now, when those running over their 
 A healthy borrower forecast to need more than its limit is raised before it gets there. Help comes as soon as a
 borrower is over its limit or keeps suppliers waiting, since weeks over the limit end in a stop; a
 borrower whose outlook is past support_below_outlook_pct is let go instead.
+A healthy borrower is never cut below what it is forecast to need at any time up to the valuation, a season
+months away included: once the desk is over its funds, room taken too early can't be given back.
 A raise is bounded by the desk's funds and the central bank's cap, nothing else.
 """
 from __future__ import annotations
@@ -50,14 +52,15 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     freeze = raises_left < int(cfg.get("freeze_lead_weeks", 4))
     path = {b: list(sig[b].need_path) if b in sig else [] for b in rows}
     ahead = max([ahead, *map(len, path.values())]) if freeze else ahead
-    top = {b: max([drawn[b], *path[b][:ahead]]) for b in rows}                              # the most it will need
+    top = {b: max([drawn[b], *path[b][:ahead]]) for b in rows}                              # the most it will need soon
+    whole = {b: max([drawn[b], *path[b]]) for b in rows}                                    # ...and up to the valuation
     grace = {b: ((recall(ctx, "first_limit", b) or {}).get("limit") or old[b]) * pct("suppliers_wait_pct", 10) for b in rows}
     soon = {b: 0.0 if closed(r) else max([0.0, *(p - grace[b] for p in path[b][:int(cfg.get("funds_weeks_ahead", 1))])])
             for b, r in rows.items()}                       # what it will have drawn whatever its limit, suppliers waiting first
 
     def needed(b: str) -> float:
         """What a healthy borrower can't do without: its forecast need and a little more. Never a raise."""
-        return min(old[b], top[b] * (1 + pct("need_buffer_pct", 10))) if path[b] else floor(b)
+        return min(old[b], whole[b] * (1 + pct("need_buffer_pct", 10))) if path[b] else floor(b)
 
     def floor(b: str) -> float:
         """The least this borrower is left with. A floor is never a raise."""
@@ -69,7 +72,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
             first = (recall(ctx, "first_limit", b) or {}).get("limit") or old[b]
             peak = max(drawn[b], (sig[b].peak_drawn or 0.0) if b in sig else 0.0)
             keep = max(peak + max(peak * pct("healthy_buffer_pct", 25), first * pct("healthy_opening_pct", 15)),
-                       top[b] * (1 + pct("need_buffer_pct", 10)))
+                       whole[b] * (1 + pct("need_buffer_pct", 10)))
         return min(old[b], max(keep, 0.0))
 
     plan: dict[str, float] = {}

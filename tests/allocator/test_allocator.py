@@ -128,3 +128,13 @@ def test_in_the_last_week_free_money_becomes_room_for_sound_borrowers_only(ctx):
         d.week = week
         out = forecast(ctx, d, js, {"B01": [4000] * 14, "B02": [4300] * 14})
         assert out["B01"].amount == want and out["B02"].amount <= 5000
+
+
+def test_a_healthy_borrower_keeps_room_for_a_season_still_months_away(ctx):
+    from credit_desk.schemas import Signals
+
+    d, js = rows(("B01", 6000, 1300, 0, 0, 12), ("B02", 9000, 9000, 1, 300, 80), funds=12000)
+    season = [1300, 1300, 1400, 1400, 1400, 2600, 3900, 4800, 3900, 2600, 1400]
+    assert work(ctx, d, js, signals=[Signals(subject_id="B01", need_path=season)])["B01"].amount == 5280       # the 4,800 it will need, and a tenth
+    after = [1300] * 11                                             # once it is over, the room the desk is short of is taken
+    assert work(ctx, d, js, signals=[Signals(subject_id="B01", need_path=after)])["B01"].amount == 3000
