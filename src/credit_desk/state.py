@@ -48,7 +48,8 @@ class DeskState(TypedDict, total=False):
     links: list[ChainLink]              # chains
     groups: list[Group]                 # chains
     zombies: list[ZombieFlag]           # zombie
-    judgments: list[Judgment]           # judge
+    judgments: list[Judgment]           # judge; visits (those just visited, judged again)
+    visited: list[ScheduledAction]      # visits: the officer's visits of this week
     allocations: list[Allocation]       # allocator
     verdicts: list[GuardVerdict]        # guard
     escalations: list[Escalation]       # escalation

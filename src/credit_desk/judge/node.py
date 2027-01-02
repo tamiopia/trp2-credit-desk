@@ -153,6 +153,13 @@ def _judge_one(state: DeskState, ctx: DeskContext, bid: str, schema: dict, model
     return j, cost, None
 
 
+def judge_again(state: DeskState, ctx: DeskContext, bid: str):
+    """(judgment, cost, error) for one borrower, with what is known of it by now."""
+    with_explain = feature(ctx.settings, "borrower_explanation")
+    return _judge_one(state, ctx, bid, explain.extend_schema(BASE_SCHEMA) if with_explain else BASE_SCHEMA,
+                      ctx.settings.get("models", {}).get("judge", "groq:openai/gpt-oss-120b"), with_explain)
+
+
 def node(state: DeskState, ctx: DeskContext) -> dict:
     if state.get("skip") or not state.get("desk"):
         return {"judgments": []}

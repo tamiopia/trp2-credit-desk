@@ -242,20 +242,21 @@ class ScriptedJudge:
     def __init__(self) -> None:
         self.cases: list[dict] = []
         self.reasons: dict[tuple[int, str], str] = {}
-        self.outlook: dict[str, float] = {}     # its own count: the case no longer shows last week's chance
+        self.outlook: dict[str, tuple[int, float, float]] = {}   # its own count, once a week however often it is asked: week, before, now
 
     def complete_json(self, model: str, system: str, user: dict, schema: dict, name: str = "answer") -> LLMResult:
         if name != "judgment":
             return LLMResult(data={"fields": {}, "record_ids": []}, model=model, tokens_in=0, tokens_out=0, cost_usd=0.0)
         self.cases.append(user)
         row = user["desk_row"]
-        before = self.outlook.get(user["borrower_id"], 10.0)
+        last = self.outlook.get(user["borrower_id"], (-1, 10.0, 10.0))
+        before = last[1] if last[0] == user["week"] else last[2]
         over = row.get("weeks_over") or 0
         late = "Late" in str(user.get("file"))
         trend = (user.get("signals") or {}).get("inflow_trend_pct")
         sign = bool(user["zombie_flags"]) or late or over > 0 or (trend is not None and trend <= -10)
         out = min(95.0, before + 10) if sign else max(5.0, before - 3)
-        self.outlook[user["borrower_id"]] = out
+        self.outlook[user["borrower_id"]] = (user["week"], before, out)
         limit = row["limit"] or 0
         up = not sign and out < 15
         story = str(user.get("file"))

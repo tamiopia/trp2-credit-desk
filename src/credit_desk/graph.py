@@ -1,7 +1,7 @@
 """LangGraph wiring. The only place the parts meet.
 
 Order per weekly tick:
-  intake -> facts -> reconciler -> chains -> zombie -> judge -> allocator -> guard
+  intake -> facts -> reconciler -> chains -> zombie -> judge -> visits -> allocator -> guard
          -> escalation -> scheduler -> memory -> END
 
 Every node has the same shape, node(state, ctx) -> dict of its own keys. A repeat tick is marked
@@ -16,7 +16,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.store.base import BaseStore
 from langgraph.store.memory import InMemoryStore
 
-from . import allocator, chains, escalation, facts, guard, intake, judge, memory, reconciler, scheduler, zombie
+from . import allocator, chains, escalation, facts, guard, intake, judge, memory, reconciler, scheduler, visits, zombie
 from .settings import load_escalation, load_policy, load_settings
 from .state import DeskContext, DeskState
 from .tracing import Tracer
@@ -28,6 +28,7 @@ ORDER: list[tuple[str, Callable[[DeskState, DeskContext], dict]]] = [
     ("chains", chains.node),
     ("zombie", zombie.node),
     ("judge", judge.node),
+    ("visits", visits.node),
     ("allocator", allocator.node),
     ("guard", guard.node),
     ("escalation", escalation.node),

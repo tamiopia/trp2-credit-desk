@@ -35,6 +35,15 @@ from ..state import DeskContext, DeskState
 def node(state: DeskState, ctx: DeskContext) -> dict:
     if state.get("skip") or not state.get("desk"):
         return {"allocations": []}
+    return _fit(state, ctx)
+
+
+def plan_limits(state: DeskState, ctx: DeskContext) -> dict[str, float]:
+    """The limits the desk would set, without setting, remembering or logging anything."""
+    return {a.subject_id: a.amount for a in _fit(state, ctx, dry=True)["allocations"]}
+
+
+def _fit(state: DeskState, ctx: DeskContext, dry: bool = False) -> dict:
     desk = state["desk"]
     cfg = ctx.policy.get("allocation") or {}
     pct = lambda k, d: float(cfg.get(k, d)) / 100.0  # noqa: E731
@@ -77,7 +86,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
 
     plan: dict[str, float] = {}
     for b, r in rows.items():
-        if old[b] and recall(ctx, "first_limit", b) is None:
+        if old[b] and not dry and recall(ctx, "first_limit", b) is None:
             remember(ctx, "first_limit", b, {"limit": old[b]})
         j = js.get(b)
         want = j.proposed_limit if j and j.proposed_limit is not None else old[b]
@@ -169,7 +178,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     out = [Allocation(subject_id=b, action="set_limit", judgment_id=js[b].judgment_id if b in js else f"w{state.get('week')}:{b}",
                       amount=round(plan[b], 0), old_limit=old[b], drawn=drawn[b], priority=i, note=notes.get(b, ""))
            for i, b in enumerate(ranked)]
-    if ctx.runlog:
+    if ctx.runlog and not dry:
         ctx.runlog.write_week(state.get("week", 0), "allocator.json",
                               {"funds": funds, "in_use_after": total(), "in_use_soon": coming(), "need": top, "standing": stand,
                                "allocations": [a.model_dump() for a in out]})
