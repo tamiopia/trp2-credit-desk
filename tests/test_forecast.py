@@ -17,6 +17,11 @@ def test_a_new_pace_is_carried_on_and_fades_and_interest_is_added():
     assert need_path([line(w, 0) for w in range(0, 4)], 1000, 4, 2, interest_pct=1) == [1010, 1020.1]
 
 
+def test_one_large_payment_a_year_ago_is_not_read_as_a_pace():
+    series = [line(w, -5000 if w == -45 else 0) for w in range(-55, 10)]
+    assert need_path(series, 1000, 10, 4) == [1000] * 4
+
+
 def test_too_little_known_gives_no_forecast():
     assert need_path([line(3, 50)], 1000, 4, 5) == [] and need_path([], 1000, 4, 5) == []
 

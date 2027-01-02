@@ -1,12 +1,14 @@
 """What each borrower will need to borrow in the coming weeks, worked out in code from its statement.
 
 Need is what it owes plus what its suppliers wait for. Each coming week adds money out less money in
-of the same week a year ago (its season), plus how much faster it borrows now than it did then, fading
-after a few weeks, plus interest. Without last year's weeks only the recent pace is carried on. It is a
+of the same week a year ago (its season), plus how much faster it borrows now than in its usual week of that
+season, fading after a few weeks, plus interest. The usual week is the middle one, so that one large payment a
+year ago isn't read as a pace. Without last year's weeks only the recent pace is carried on. It is a
 plain projection: the judge still decides whether the business will live.
 """
 from __future__ import annotations
 
+from statistics import median
 from typing import Any
 
 YEAR = 52
@@ -21,8 +23,8 @@ def need_path(series: list[dict[str, Any]], need: float | None, week: int, ahead
     recent = [w for w in range(week - trend_weeks, week) if w in net]
     if need is None or len(recent) < 2:
         return []
-    then = [net[w - YEAR] for w in recent if w - YEAR in net]
-    faster = max(0.0, sum(net[w] for w in recent) / len(recent) - (sum(then) / len(then) if then else 0.0))
+    then = [net[w - YEAR] for w in range(week - trend_weeks, week + trend_weeks) if w - YEAR in net]
+    faster = max(0.0, sum(net[w] for w in recent) / len(recent) - (median(then) if then else 0.0))
     out, now = [], float(need)
     for i in range(max(0, ahead)):
         now = now + max(now, 0.0) * interest_pct / 100.0 + net.get(week + i - YEAR, 0.0) + faster * 0.5 ** (i // max(1, trend_weeks))
