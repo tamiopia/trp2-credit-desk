@@ -152,7 +152,8 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         if not closed(b) and b.drawn is not None:
             s.need_path = need_path(series, b.drawn + b.waiting, week, last_week(ctx) - week + 1,
                                     int((ctx.policy.get("allocation") or {}).get("trend_weeks", 4)),
-                                    float((ctx.policy.get("quarter") or {}).get("interest_week_pct", 0)))
+                                    float((ctx.policy.get("quarter") or {}).get("interest_week_pct", 0)),
+                                    {(x.name or "").strip().lower() for x in desk.borrowers if x.name})     # those are added by the allocator
         sigs.append(s)
         visit = recall(ctx, "visits", bid)
         if visit and visit.get("week") == week - 1:

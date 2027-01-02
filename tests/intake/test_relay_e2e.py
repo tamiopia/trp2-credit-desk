@@ -113,7 +113,8 @@ def test_relay_round_trip(tmp_path):
     assert replies["m2"]["accepted"] is True
     assert replies["m3"]["status"] == "handled" and replies["m4"] == replies["m3"]
     sets = [a for n, a in world_calls if n == "credit_set_limit"]
-    assert len(sets) == 1 and all(set(a) == {"borrower_id", "new_limit", "reason"} for a in sets)
+    assert sets and len({a["borrower_id"] for a in sets}) == len(sets)         # the same week delivered twice sets each limit once
+    assert all(set(a) == {"borrower_id", "new_limit", "reason"} for a in sets)
     assert sum(1 for n, _ in world_calls if n == "credit_open_desk") == 1
     steps = (tmp_path / "runs" / "e2e" / "steps.jsonl").read_text(encoding="utf-8")
     assert "tok" not in steps.replace("tokens", "")          # the run token never reaches the run files

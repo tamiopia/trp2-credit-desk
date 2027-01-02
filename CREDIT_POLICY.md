@@ -12,13 +12,16 @@ borrowers that stay.
 and what is drawn now against 4 weeks ago. Then the desk's limit and drawn amount, the file (old
 accounts, the borrower's own story), what the officer saw, who owns it, and who it sells to.
 
-**Who gets the money when funds are short.** Ranked by the chance of still trading at the
-valuation. Raises of the least likely survivors are cut back first, then their unused headroom.
+**Who gets the money when funds are short.** Limits follow what each borrower is forecast to need,
+not what it asks. Everybody's next week comes first, then the later weeks of the sound borrowers, then
+of the doubtful, then whole lots of goods that sell for more than they cost. Inside each group, the
+one that saves most for each birr of room comes first. One that will probably stop comes last. Four
+weeks before limits freeze, they are set for the need up to the valuation.
 
-**When it says no.** Money in falling 15% or more while drawn rises, drawn at 95% of the limit,
-or an officer finding it closed or not trading: no raise, unused headroom freed down to what is
-drawn, outlook raised. Nobody is cut below what they have drawn unless the
-outlook is 70% or more.
+**When it says no.** A borrower with a plain failing sign from the closed files gets no new money: its
+limit is held at what it has drawn, and it is not cut under that. One whose main customer is going and
+who wants money for something new gets a tenth of it first, and more only when its account shows that
+money at work. A lot of goods that would sell at a loss gets no room.
 
 **When it asks for security.** Never on a warning sign alone. All of these must hold: the judge says,
 citing records, that the loan can't be repaid from the business, and the forecast agrees; there is

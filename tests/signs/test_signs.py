@@ -34,8 +34,24 @@ def test_the_same_sums_in_and_out_with_one_company_is_a_failing_sign(ctx):
     st = state(lambda w: [*plain(w), ("in", "A Trading", 700), ("out", "A Trading", 720)])
     j = judged(ctx, st, 12)
     assert j.outlook_pct >= 90 and j.proposed_limit == 5000 and "A Trading" in j.rationale and "statement:B01:w2" in j.cited_record_ids
-    # a customer that is now and then paid back is ordinary trade
+    st["records"]["B01"]["statement"] = rows(plain)                 # a sign in the account doesn't wear off
+    assert judged(ctx, st, 12).outlook_pct >= 90
+
+
+def test_a_customer_paid_back_now_and_then_is_ordinary_trade(ctx):
     assert judged(ctx, state(lambda w: [*plain(w), ("in", "A Trading", 700), *([("out", "A Trading", 690)] if w > -1 else [])]), 12).outlook_pct == 12
+
+
+def test_walk_in_sales_going_down_month_after_month_are_a_failing_sign(ctx):
+    cfg = ctx.policy["signs"]
+    def series(month):                                              # month(0) is the last one; a year ago they were 1,000
+        return [{"week": w, "who": {"in: Counter sales": 1000 if w < -25 else month((1 - w) // 4), "in: A builder": 400}}
+                for w in [*range(-55, -25), *range(-11, 2)]]
+    assert signs.walk_ins_fall(series(lambda m: 700 + 40 * m), 2, cfg)
+    assert not signs.walk_ins_fall(series(lambda m: 700), 2, cfg)               # low but steady
+    assert not signs.walk_ins_fall(series(lambda m: 960 + 10 * m), 2, cfg)      # hardly less than a year ago
+    assert not signs.walk_ins_fall(series(lambda m: 700 + 150 * m), 2, cfg)     # it has only just begun: stocking up does that too
+    assert not signs.walk_ins_fall([], 2, cfg)
 
 
 @pytest.mark.parametrize("seen, kind", [
@@ -65,8 +81,8 @@ def test_the_model_reads_only_a_note_the_word_lists_do_not_fit(ctx):
 
 
 def test_a_borrower_with_approved_papers_keeps_its_room_when_money_is_short(ctx):
-    d = desk(("B01", 7000, 5000), ("B02", 6000, 5900), funds=12000)
-    js = [judgment("B01", 7000, outlook=48), judgment("B02", 6000, outlook=5)]
+    d = desk(("B01", 7000, 5000), ("B02", 7000, 5000), funds=12000)
+    js = [judgment("B01", 7000, outlook=48), judgment("B02", 7000, outlook=20)]
     st = {"week": 1, "desk": d, "records": {}, "judgments": js}
     before = {a.subject_id: a.amount for a in allocate(st, ctx)["allocations"]}
     saw(ctx, "The owner shows approved certificates.")
@@ -74,26 +90,23 @@ def test_a_borrower_with_approved_papers_keeps_its_room_when_money_is_short(ctx)
     assert before["B01"] < after["B01"]
 
 
-def test_a_doubted_borrower_gets_a_tenth_first_and_what_its_account_shows_decides(ctx):
+def test_one_whose_main_customer_is_going_gets_a_tenth_first_and_its_account_decides(ctx):
+    def going(w):
+        return [*plain(w), ("in", "Big customer", 1000 if w < -11 else max(300, 700 - 30 * (w + 11)))]
+    weeks = lambda last: [*range(-55, -25), *range(-11, last)]
     st = state(plain, asks=10000)
     def limit():
-        js = signs.apply(st, ctx, [judgment("B01", st["desk"].row("B01").limit, outlook=50)])
+        js = signs.apply(st, ctx, [judgment("B01", st["desk"].row("B01").limit, outlook=20)])
         return allocate({**st, "judgments": js}, ctx)["allocations"][0]
-    assert limit().amount == 6000                                   # nobody has seen it yet
-    saw(ctx, "Yard full.")
+    assert limit().amount == 6000                                   # its customers pay as before: nothing to prove
+    st["records"]["B01"]["statement"] = rows(going, weeks(2))
     first = limit()
     assert first.amount == 7000 and "first step" in first.note
-    vans = lambda w: [*plain(w), *([("out", "Delivery vans and drivers", 400)] if w > 1 else [])]
-    st["records"]["B01"]["statement"] = rows(vans, range(-11, 3))
-    signs.apply(st, ctx, [judgment("B01", 6000, outlook=50)])
-    assert signs.kind(ctx, "B01") is None                           # new spending proves nothing without that first step
-    st["records"]["B01"]["statement"] = rows(plain, range(-11, 2))
     remember(ctx, "first_step", "B01", {"week": 2})
-    st["desk"].row("B01").limit = 7000.0
-    st["week"] = 4
-    assert limit().amount == 7000                                   # once only, until its account shows something
+    st["desk"].row("B01").limit, st["desk"].row("B01").drawn, st["week"] = 7000.0, 5500.0, 4
+    assert limit().amount == 5500                                   # once only, until its account shows something
     for new, kind in (("Delivery vans and drivers", "sound"), ("Cash withdrawn at head office", "failing")):
-        st["records"]["B01"]["statement"] = rows(lambda w: [*plain(w), *([("out", new, 400)] if w > 2 else [])], range(-11, 4))
+        st["records"]["B01"]["statement"] = rows(lambda w: [*going(w), *([("out", new, 400)] if w > 2 else [])], weeks(4))
         js = signs.apply(st, ctx, [judgment("B01", 6000, outlook=50)])
         assert signs.kind(ctx, "B01") == kind and (js[0].outlook_pct >= 90) == (kind == "failing")
 

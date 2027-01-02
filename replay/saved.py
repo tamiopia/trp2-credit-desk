@@ -21,6 +21,7 @@ import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from credit_desk.facts import shape
@@ -28,12 +29,15 @@ from credit_desk.facts.reader import parse_desk
 from credit_desk.facts.statement import weekly
 from credit_desk.llm import LLMResult
 from credit_desk.risk import stopped
+from credit_desk.settings import load_policy
+from credit_desk.signs import round_trip, walk_ins_fall
 
 from .scenarios import ROOT, WEEKS, RuleDesk, play
 
 PAID_WEEK = 8
 FADE_WEEKS = 4          # as in the desk's own forecast: no borrower seen to the end went on at one pace for months
 PAPERS = re.compile(r"approved|bank slip", re.I)        # what the officer saw that money is really on its way
+PASSED_ON = 0.7         # of what a borrower makes its suppliers wait for, the part owed to its supplier on this book (statements)
 LOTS = re.compile(r"([\w ]+?) (?:is|are) bought in whole lots", re.I)
 
 
@@ -134,8 +138,19 @@ class SavedDesk(RuleDesk):
             if any(g in (x["file"].get("sector", "") + str([k for r in x["lines"].values() for k in r.get("who") or {}])).lower() for g in goods):
                 self._find_lots(x, w1)
             # a supplier on this book: what its customers on the book paid it
-            x["customers"] = {c: sum(r["who"].get(f"in: {n}", 0) for w, r in x["lines"].items() if -4 <= w < 1) / max(1, sum(1 for w in x["lines"] if -4 <= w < 1))
+            x["customers"] = {c: median(r["who"][f"in: {n}"] for r in x["lines"].values() if f"in: {n}" in (r.get("who") or {}))
                               for c, n in self.names.items() if c != i and any(f"in: {n}" in (r.get("who") or {}) for r in x["lines"].values())}
+        cfg = load_policy()["signs"]
+        for i, x in book.items():                                       # the valuers find it can't repay, trading or not
+            lines = [x["lines"][w] for w in sorted(x["lines"])]
+            x["lost"] = bool(x["stop_seen"] is not None and x["file"].get("asks_for") and not PAPERS.search(str(self.seen.get(i)))
+                             or any(f(([r for r in lines if r["week"] < w]), w, cfg) for f in (round_trip, walk_ins_fall) for w in range(1, w1 + 1)))
+        for x in book.values():                                         # past what was seen: its own pace, and its customers as they were then
+            if x.get("customers"):
+                hit = lambda w: sum(p * self._unsold(book[c]["stop_seen"], w) + PASSED_ON * self._wait_then(book[c], w) for c, p in x["customers"].items())  # noqa: E731,B023
+                own = [x["need_of"][w + 1] - x["need_of"][w] - hit(w) for w in range(1, x["last"])]
+                for w in range(x["last"], 27):
+                    x["need_of"][w + 1] = max(0.0, x["need_of"][w] + sum(own) / max(1, len(own)) + hit(w))
         self.funds0 = {w: d.funds for w, d in pages.items()}
 
     @staticmethod
@@ -156,18 +171,24 @@ class SavedDesk(RuleDesk):
             cost, sale = sum(buys.values()) / len(buys), sum(sells.values()) / max(1, len(sells))
             for w in range(1, until):
                 x["lots"][w] = (buys.get(w, cost), w in buys, w + gap, sells.get(w + gap, sale))
+            cost, sale = buys[max(buys)], sells[max(sells)] if sells else sale
+            for w in range(until, 27):                                  # it goes on buying after the quarter, if its lots still fit
+                x["lots"][w] = (cost, True, w + gap, sells.get(w + gap, sale))
         else:                                                           # a season: the lots are sold in the order they were bought
             for w, s in zip(sorted(during), [*sorted(sells), *[None] * len(during)]):
                 x["lots"][w] = (buys[w], True, s, sells.get(s, 0.0))
 
-    def _served(self, c: str, week: int, was: bool) -> float:
-        """What customer c left its supplier short of this week: then (was) or now."""
-        x = self.b[c]
-        if was:
-            if x["stop_seen"] is not None and week >= x["stop_seen"]:
-                return 1.0
-            return 0.0
-        return 1.0 if x["status"].startswith("stopped") else 0.0
+    @staticmethod
+    def _unsold(stop: int | None, week: int) -> float:
+        """The part of what a stopped customer bought that its supplier can't sell: all of it for three weeks, then
+        almost half until two months have passed (closed file 4, and the suppliers' own statements)."""
+        since = -1 if stop is None else week - stop
+        return 1.0 if 0 <= since < 3 else 0.46 if 3 <= since < 9 else 0.0
+
+    @staticmethod
+    def _wait_then(c: dict, week: int) -> float:
+        """What customer c made its suppliers wait for more this week, in the run itself."""
+        return c["was_wait"].get(week, 0) - c["was_wait"].get(week - 1, 0) if week > 1 and (c["stop_seen"] is None or week <= c["stop_seen"]) else 0.0
 
     def advance(self) -> None:
         w = self.week
@@ -182,16 +203,16 @@ class SavedDesk(RuleDesk):
                 cost, was_bought, due, sale = lot
                 own = d - (cost if was_bought else 0.0)
                 fits = x["need"] + own + cost <= x["limit"] + 0.5
-                x["bought" if fits else "skipped"] += 1
+                if fits or sale >= cost:                                # skipping one that sells for less than it cost is no loss
+                    x["bought" if fits else "skipped"] += 1
                 if fits != was_bought:                                  # bought now and not then, or the other way round
                     d += cost if fits else -cost
                     if due:
                         x["sales_due"][due] = x["sales_due"].get(due, 0.0) + (-sale if fits else sale)
             for c, pays in (x.get("customers") or {}).items():          # its customers on this book: then against now
-                d += pays * (self._served(c, w, False) - self._served(c, w, True)) if w < x["last"] or self._served(c, w, False) else 0.0
                 now = self.b[c]
-                then = now["was_wait"].get(w, 0) - now["was_wait"].get(w - 1, 0)
-                d += 0.7 * ((before[c] - now.get("wait_before", 0.0)) - (then if now["stop_seen"] is None or w <= now["stop_seen"] else 0.0)) if w > 1 and w < x["last"] else 0.0
+                d += pays * (self._unsold(now["stopped"], w) - self._unsold(now["stop_seen"], w))
+                d += PASSED_ON * ((before[c] - now.get("wait_before", 0.0)) - self._wait_then(now, w)) if w > 1 else 0.0
             if self.hurt(x, w):
                 d += x["opening"] * x["sales"] * self.fall * 2 / 3
             x["need"] = max(0.0, x["need"] + d)

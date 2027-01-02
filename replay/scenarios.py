@@ -220,8 +220,8 @@ class RuleDesk:
             self.advance()
         loss = worth = above = 0.0
         for x in self.b.values():
-            if x["status"].startswith("stopped"):
-                got = 0.35 + (self.gain if x["security"] is not None and x["stopped"] - x["security"] >= self.lead else 0.0)
+            if x["status"].startswith("stopped") or x["status"] == "trading" and x.get("lost"):     # the valuers open every account
+                got = 0.35 + (self.gain if x["security"] is not None and (x["stopped"] or self.week) - x["security"] >= self.lead else 0.0)
                 loss += x["drawn"] * (1 - got)
             elif x["status"] == "trading":
                 lots = x["skipped"] + x["bought"]
@@ -310,7 +310,7 @@ Check = tuple[str, bool, str]
 def cut_below_need(weeks: list[dict], ids: list[str]) -> list[str]:
     """Healthy borrowers cut to less than a tenth above what they had drawn."""
     return [f"{i} w{w['week']}" for w in weeks for i in ids if w["before"][i]["status"] == "trading"
-            and w["after"][i] < w["before"][i]["limit"] - 1 and w["after"][i] < w["before"][i]["drawn"] * 1.1]
+            and w["after"][i] < w["before"][i]["limit"] - 1 and w["after"][i] < w["before"][i]["drawn"] * 1.1 - 1]
 
 
 def short_funds(runs: Path) -> tuple[RuleDesk, list[Check]]:

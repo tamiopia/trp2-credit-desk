@@ -40,6 +40,19 @@ def round_trip(series: list[dict[str, Any]], week: int, cfg: dict[str, Any]) -> 
     return name if name and same[name] * 100 >= float(cfg.get("round_trip_most_pct", 60)) * len(lines) else None
 
 
+def walk_ins_fall(series: list[dict[str, Any]], week: int, cfg: dict[str, Any]) -> bool:
+    """Its walk-in sales go down a little every month, and were well under a year ago all three months: a season that
+    starts, or one bad month, isn't that (the flour wholesaler's file)."""
+    def month(a: int, z: int) -> float | None:
+        got = [v for r in series if week - a <= r["week"] < week - z for k, v in (r.get("who") or {}).items()
+               if k.startswith("in: ") and _said(cfg.get("walk_in_words"), k)]
+        return sum(got) / len(got) if len(got) >= 3 else None
+
+    now, before, earlier, year_ago = month(4, 0), month(8, 4), month(12, 8), month(56, 48)
+    return bool(now and before and earlier and year_ago and now < before < earlier
+                and earlier <= year_ago * float(cfg.get("walk_in_fall_to_pct", 85)) / 100.0)
+
+
 def waits_on_a_payer(series: list[dict[str, Any]], week: int, cfg: dict[str, Any]) -> bool:
     """Its largest payer of the months before has all but stopped paying: its case rests on papers an officer can see."""
     def paid(a: int, z: int) -> dict[str, float]:
@@ -68,6 +81,8 @@ def read(bid: str, state: DeskState, ctx: DeskContext) -> dict[str, Any] | None:
         return {"kind": "failing", "why": f"{other} pays in and is paid about the same sum most weeks", "record": account}
     if any(_said(cfg.get("cash_out_words"), k) for r in series if r["week"] >= 1 for k in r.get("who") or {} if k.startswith("out")):
         return {"kind": "failing", "why": "cash was withdrawn at its head office", "record": account}
+    if walk_ins_fall(series, week, cfg):
+        return {"kind": "failing", "why": "its walk-in sales go down a little every month", "record": account}
     papers = visit.get("papers")                    # as the small model read the note; the words below only when it couldn't
     if papers == "not_approved" or papers is None and _said(cfg.get("unapproved_words"), seen):
         return {"kind": "failing", "why": "the papers it waits to be paid on aren't all approved", "record": shown}
@@ -84,15 +99,40 @@ def read(bid: str, state: DeskState, ctx: DeskContext) -> dict[str, Any] | None:
     return None
 
 
+def unproven(bid: str, state: DeskState, ctx: DeskContext) -> bool:
+    """It asks for money while the customer that paid it most, week after week, is going: the tile importer and the paint
+    maker in the closed files looked the same until their accounts showed where the first money went."""
+    cfg, week = ctx.policy.get("signs") or {}, state.get("week", 0)
+    rec = (state.get("records") or {}).get(bid) or {}
+    file = rec.get("file") if isinstance(rec.get("file"), dict) else {}
+    if recall(ctx, "first_step", bid):
+        return True
+    if not float(file.get("asks_for") or 0) or kind(ctx, bid) or recall(ctx, "lots", bid):
+        return False
+    series = weekly(rec.get("statement"))[0]
+    before = [r for r in series if r["week"] < week - 12] or [r for r in series if r["week"] < week - 8]
+    now = [r for r in series if week - 4 <= r["week"] < week]
+    sums: dict[str, list[float]] = {}
+    for r in before:
+        for k, v in (r.get("who") or {}).items():
+            if k.startswith("in: ") and not _said(cfg.get("walk_in_words"), k):
+                sums.setdefault(k, []).append(v or 0.0)
+    regular = {k: sum(v) / len(before) for k, v in sums.items() if len(v) >= 0.8 * len(before)}
+    if not regular or not now:
+        return False
+    main = max(regular, key=regular.get)
+    paid = sum((r.get("who") or {}).get(main, 0.0) for r in now) / len(now)
+    return 0 < paid <= regular[main] * float(cfg.get("customer_going_pct", 70)) / 100.0
+
+
 def first_step(bid: str, state: DeskState, ctx: DeskContext, outlook: float) -> float | None:
-    """The limit that gives a borrower the judge doubts a tenth of what it asked, once. None when it isn't due:
-    no request, a plain sign already, nobody has visited it, already over its limit, or already given."""
+    """The limit that gives an unproven borrower a tenth of what it asked, once. None when it isn't due: a plain sign
+    already, its payer stopped at once (the officer looks at its papers first), over its limit, or already given."""
     row, file = state["desk"].row(bid), ((state.get("records") or {}).get(bid) or {}).get("file")
     asks = float((file if isinstance(file, dict) else {}).get("asks_for") or 0)
-    al = ctx.policy.get("allocation") or {}
-    if not (float(al.get("risky_outlook_pct", 35)) <= outlook < float(al.get("support_below_outlook_pct", 85))) or asks <= (row.limit or 0.0):
+    if not asks or recall(ctx, "first_step", bid) or not unproven(bid, state, ctx) or row.weeks_over or row.waiting:
         return None
-    if kind(ctx, bid) or row.weeks_over or row.waiting or not recall(ctx, "visits", bid) or recall(ctx, "first_step", bid):
+    if waits_on_a_payer(weekly(((state.get("records") or {}).get(bid) or {}).get("statement"))[0], state.get("week", 0), ctx.policy.get("signs") or {}):
         return None
     return (row.limit or 0.0) + asks * float((ctx.policy.get("signs") or {}).get("first_step_pct", 10)) / 100.0
 
@@ -105,7 +145,8 @@ def apply(state: DeskState, ctx: DeskContext, judgments: list[Judgment]) -> list
         if row is None or j.outlook_pct >= 99:
             out.append(j)
             continue
-        sign = read(j.subject_id, state, ctx)
+        was = recall(ctx, "signs", j.subject_id) or {}
+        sign = was if was.get("kind") == "failing" and str(was.get("record")).startswith("statement:") else read(j.subject_id, state, ctx)
         remember(ctx, "signs", j.subject_id, sign or {})
         if sign and sign["kind"] == "failing":
             j = j.model_copy(update={"outlook_pct": max(j.outlook_pct, float(cfg.get("failing_outlook_pct", 95))), "decision": "hold",
