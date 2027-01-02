@@ -2,6 +2,8 @@ import pytest
 from conftest import desk, judgment
 from credit_desk import signs
 from credit_desk.allocator import node as allocate
+from credit_desk.facts.notes_reader import read_papers
+from credit_desk.llm import LLMResult
 from credit_desk.memory.node import remember
 
 
@@ -46,6 +48,20 @@ def test_what_the_officer_saw_of_the_papers(ctx, seen, kind):
     j = judged(ctx, st)
     assert signs.kind(ctx, "B01") == kind
     assert j.outlook_pct == {"sound": 10, "failing": 95, None: 40}[kind]
+
+
+def test_the_model_reads_only_a_note_the_word_lists_do_not_fit(ctx):
+    asked = []
+
+    class Reader:
+        def complete_json(self, user, **kw):
+            asked.append(user["note"])
+            return LLMResult(data={"papers": "promised"}, model="m", tokens_in=1, tokens_out=1, cost_usd=0.0)
+
+    ctx.llm = Reader()
+    for note in ("The owner shows approved certificates.", "The last one isn't countersigned.", "A letter from the buyer is on the desk."):
+        said, _ = read_papers(note, ctx)
+    assert asked == ["A letter from the buyer is on the desk."] and said == "promised"
 
 
 def test_a_borrower_with_approved_papers_keeps_its_room_when_money_is_short(ctx):

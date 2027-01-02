@@ -56,7 +56,7 @@ signs:                        # facts a closed file gives a lesson on, checked i
   round_trip_gap_pct: 15      # ...sums this close...
   round_trip_most_pct: 60     # ...in at least this share of those weeks
   cash_out_words: ["cash.*head office", "head office.*cash"]
-  # these two are a backup: the small model reads the officer's note (config/prompts/papers_reader.md)
+  # the officer's note is read by these two; one they don't fit is read by the small model (config/prompts/papers_reader.md)
   unapproved_words: ["(n't|not) (yet )?(countersigned|approved|signed)", "unsigned"]
   approved_words: ["approved certificate", "bank slip"]
   payer_fall_to_pct: 50       # its main payer pays at most this share of what it did: the officer goes there first

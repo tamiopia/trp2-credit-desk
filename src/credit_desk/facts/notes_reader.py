@@ -5,6 +5,7 @@ point to record ids it was given. Anything else the model writes is dropped here
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..schemas import CallCost, NoteReading, RawEvent
@@ -66,8 +67,12 @@ PAPERS = ["paid", "approved", "not_approved", "promised", "none"]
 
 
 def read_papers(text: str, ctx: DeskContext) -> tuple[str | None, CallCost | None]:
-    """What an officer's note shows of the money a business waits for. None when the model can't say."""
-    if ctx.llm is None or not text:
+    """What an officer's note shows of the money a business waits for. None when the policy's own words settle it
+    (signs.py reads those), or the model can't say. The notes come in a few fixed wordings, so the model only
+    reads one that none of the words fit."""
+    cfg = ctx.policy.get("signs") or {}
+    known = [*(cfg.get("unapproved_words") or []), *(cfg.get("approved_words") or [])]
+    if ctx.llm is None or not text or any(re.search(w, text, re.I) for w in known):
         return None, None
     schema = {"type": "object", "additionalProperties": False, "required": ["papers"],
               "properties": {"papers": {"type": "string", "enum": PAPERS}}}
