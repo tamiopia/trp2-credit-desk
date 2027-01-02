@@ -3,8 +3,8 @@
 (Fill from real runs. Each figure needs a file in runs/ behind it.)
 
 > DRAFT sections below (the runs list, the general agent and the two costliest decisions) were
-> written on Jan 2 from the Sim Hours debriefs of the six practice runs. Check them, and add the
-> graded runs, before submitting.
+> written on Jan 2 from the Sim Hours debriefs of the practice runs. Check them, and add the
+> graded runs, before submitting. The changes table further down is kept as the desk session wrote it.
 
 ## Runs so far
 | Run | When (EAT) | Code | Score | What the run showed |
@@ -12,34 +12,41 @@
 | [01a2d02b](runs/01a2d02b-b98c-771d-8fe7-1d4d8ba08302/README.md) | Jan 1, 10:34 AM | likely `48b758a` | 0 (0 of 14) | Statement reads never reached the desk, answers deferred, weeks worked late |
 | [01a2d1c7](runs/01a2d1c7-5ef3-74f4-9269-10050f1c2fc4/README.md) | Jan 1, 6:03 PM | likely `8b95bf6` | 0 (0 of 14) | Every message got the last run's stored answer; only the desk was opened |
 | [01a2d239](runs/01a2d239-b409-7575-a262-6bb1ce590bcc/README.md) | Jan 1, 8:08 PM | `7f990cb` | 0 (0 of 14) | All statement reads refused; 10 security requests; 7 stopped, 1 left |
-| [01a2d2a4](runs/01a2d2a4-a7d5-7671-bea2-e137f1ebd1bb/README.md) | Jan 1, 10:05 PM | `6bd17dc` | 0 (0 of 14) | Week 1 lost to `desk_not_open`; over funds weeks 5 to 13; 3 stopped |
+| [01a2d2a4](runs/01a2d2a4-a7d5-7671-bea2-e137f1ebd1bb/README.md) | Jan 1, 10:05 PM | `6bd17dc` | 0 (0 of 14) | Week 1 lost to `desk_not_open`; over its funds weeks 5 to 13; 3 stopped |
 | [01a2d2e8](runs/01a2d2e8-9780-772f-b620-c227e477c237/README.md) | Jan 1, 11:19 PM | `685d734` | 0 (0 of 14) | All weeks worked, no errors; 6 stopped, the same 6 asked for security |
-| [01a2d487](runs/01a2d487-cebd-73cd-a8e3-080592db034a/README.md) | Jan 2, 6:53 AM | `d62cd82` | 0 (0 of 14) | No security asked; still 6 stopped, each after 5 weeks over its limit; desk over its funds weeks 3 to 13 |
+| [01a2d487](runs/01a2d487-cebd-73cd-a8e3-080592db034a/README.md) | Jan 2, 6:53 AM | `d62cd82` | 0 (0 of 14) | No security asked; still 6 stopped; over its funds weeks 3 to 13 |
+| [01a2d519](runs/01a2d519-c427-722e-8436-b28e6f083d42/README.md) | Jan 2, 9:32 AM | likely `974d5b6` | 0 (0 of 14) | Over its funds in 12 of 14 turns; 5 stopped |
+| [01a2d55a](runs/01a2d55a-4688-7061-b363-1744d6b86613/README.md) | Jan 2, 10:43 AM | likely `62a7b9e` | 0 (0 of 14) | Over its funds in 12 of 14 turns; 5 stopped |
+| [01a2d59f](runs/01a2d59f-9f15-7121-927d-e68f1d12e0b3/README.md) | Jan 2, 11:58 AM | likely `26affd9` | 0 (0 of 14) | Over its funds in 9 of 14 turns; 4 stopped |
+| [01a2d5ed](runs/01a2d5ed-a46f-7239-8e68-673335ab1683/README.md) | Jan 2, 1:24 PM | likely `2dec346` | 0 (0 of 14) | Over its funds in 10 of 14 turns; 4 stopped |
+| [01a2d653](runs/01a2d653-0657-717c-adf2-1115a0161ea2/README.md) | Jan 2, 3:14 PM | `4bbf664` | 77 (11 of 14) | Never over its funds; 3 stopped; missed weeks 12, 13 and the valuation |
+| [01a2d690](runs/01a2d690-1695-74a7-bc49-e6a02c0b8daa/README.md) | Jan 2, 4:21 PM | `8510c7f` | 70 (10 of 14) | Never over its funds; 3 stopped; missed weeks 11, 12, 13 and the valuation |
+| [01a2d6ee](runs/01a2d6ee-3cda-778a-8fe8-38ec13936bb5/README.md) | Jan 2, 6:04 PM | `c6f7e96` | 77 (11 of 14) | Never over its funds; 3 stopped; missed weeks 12, 13 and the valuation |
 | graded 1 | | | | |
 | graded 2 | | | | |
 
 ## The general agent's quarter beside ours
-The brief's general agent scored 28 on its quarter. Our practice runs all scored 0, so on practice
-it is ahead of us. Our graded run: `runs/<run_id>/` (score: ...).
-Decisions that separate them: fill after the graded run. On practice, the places to look first are
-the week 1 cuts and weeks spent over the desk's funds (see the two decisions below).
+The brief's general agent scored 28 on its quarter. Our best practice runs scored 77 (01a2d653 and
+01a2d6ee). Our graded run: `runs/<run_id>/` (score: ...).
+Decisions that separate them: fill after the graded run. On practice, what moved our score from 0
+to 77 was keeping the desk inside its funds all quarter (see below).
 
-## The two decisions that cost our desk the most (DRAFT, from runs 01a2d2e8 and 01a2d487)
-1. **Week 1 cuts to borrowers that then failed.** In 01a2d2e8, B09 was cut from 7,153 to 5,081
-   and B02 from 7,153 to 5,412 in week 1; both were over their limits by week 4 and stopped in
-   week 7. In 01a2d487 the same happened on new code: B02, B09 and B08 were cut in week 1, were
-   over their limits by week 3 or 4 and stopped in week 6 or 7. Later raises came a step at a time
-   and never got them back under. Evidence: each run's README, weeks CD-W01 to CD-W07. What would
-   reverse it: a run where such a borrower keeps its limit and still stops.
-2. **Running the desk over its funds.** In 01a2d487 the desk raised B10 (4,572 to 10,176) and B07
-   (4,572 to 8,114) in weeks 1 to 3, and was over its funds from week 3 to week 13, so the handbook
-   let no limit be raised. B01 and B04 were never raised, went over their limits and stopped, and
-   46,920 of the funds sat unused at the valuation. What would reverse it: a run that stays inside
-   its funds and loses the same borrowers.
+## The two decisions that cost our desk the most (DRAFT, from the practice runs)
+1. **Running the desk over its funds.** In every run that scored 0 since 01a2d2a4, the desk page
+   showed the desk over its funds for most of the quarter (9 to 12 of the 14 turns in each of those
+   seven runs), and while it is over, the handbook lets no limit be raised. In 01a2d487, B10
+   and B07 were raised in weeks 1 to 3 while B01 and B04 were never raised, went over their limits
+   and stopped. The three runs that scored (77, 70, 77) never went over their funds. Evidence: the
+   runs table above and each run's page. What would reverse it: a run over its funds that scores.
+2. **Leaving borrowers over their limits until they stop.** In all 11 runs checked (every run
+   from 01a2d239 on), every borrower that stopped trading did so after five weeks over its limit,
+   the handbook's count. Even the scoring
+   runs lost three each in weeks 6 and 7, and they missed weeks 12, 13 and the valuation. Early cuts
+   added to it: in 01a2d2e8 and 01a2d487, B02 and B09 were cut in week 1 and stopped in week 6 or 7.
+   What would reverse it: a run where such a borrower, raised in time, still stops.
 
 Security was the first suspect after 01a2d2e8, where all six borrowers asked for it stopped. In
-01a2d487 no security was asked and six still stopped, so security alone doesn't explain the losses;
-every stop in both runs came after five weeks over the limit.
+01a2d487 no security was asked and six still stopped, so security alone doesn't explain the losses.
 
 ## Changes, with the runs before and after
 | Change | Why (which run and decision) | Runs before | Runs after | Holds for one quarter or carries over |
