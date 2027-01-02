@@ -121,11 +121,25 @@ def test_only_reads_may_be_resent():
     assert {n for n, again in flags.items() if again} == {"credit_read_desk", "credit_read_file", "credit_read_statement", "credit_read_page"}
 
 
-def test_a_page_that_was_read_is_not_read_again_and_a_failed_one_is():
+@pytest.mark.parametrize("answer", [McpError("timed out"), {"text": "", "error": None}, {"error": "busy"}])
+def test_every_page_is_read_every_week_and_a_failed_read_keeps_the_last_good_copy(answer):
     desk = FakeDesk(seed=2)
-    have = {"handbook": {"text": "rules", "error": None}, "closed-files": {"error": "timed out"}}
-    read_week(desk, None, 1, have)
-    assert [k["page"] for n, k in desk.calls if n == "read_page"] == ["closed-files", "market"]
+    plain, steps = desk.call, []
+    have = {"handbook": {"text": "old rules", "error": None}, "closed-files": {"text": "old files", "error": None}}
+
+    def call(logical, **kw):
+        if kw.get("page") == "closed-files":
+            desk.calls.append((logical, kw))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        return plain(logical, **kw)
+    desk.call = call
+    log = type("Log", (), {"step": lambda self, name, **kw: steps.append((name, kw.get("page"))), "write_week": lambda self, *a: None})()
+    got = read_week(desk, log, 1, have)
+    assert sorted(k["page"] for n, k in desk.calls if n == "read_page") == ["closed-files", "handbook", "market"]
+    assert "Funds in use" in got["pages"]["handbook"]["text"] and got["pages"]["closed-files"]["text"] == "old files"
+    assert steps == [("page_changed", "handbook")]
 
 
 def test_outlooks_keyed_by_borrower_go_out_as_whole_percents():

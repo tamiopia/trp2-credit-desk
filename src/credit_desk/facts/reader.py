@@ -1,6 +1,7 @@
 """Reader: each week, read what the bank knows. Raw answers are kept whole in the run folder.
 
-Pages (handbook, closed files, market) are read once per run and the market page every week.
+Pages (handbook, closed files, market) are read every week, since the rules may change during a run. When
+the handbook or the closed files can't be read, the last good copy is kept.
 Files are read for every borrower every week, a few at once: a week lasts two minutes and one record
 can take several seconds. A closed week's account lines don't change, so they are kept and only the
 weeks not seen yet are asked for. Weeks an answer leaves out are asked for once more on their own, and
@@ -143,19 +144,20 @@ def read_week(tools: Any, runlog: Any, week_hint: int | None, have_pages: dict[s
             refused.append((job[0], str(getattr(e, "code", None) or e)[:80]))
             return {"error": str(e)}
 
-    def failed(page: Any) -> bool:  # the run's good answers carry "error": null
-        return page is None or (isinstance(page, dict) and bool(page.get("error")))
+    def failed(page: Any) -> bool:  # the run's good answers carry "error": null; a page with no text is no page
+        return not page or (isinstance(page, dict) and (bool(page.get("error")) or page.get("text", "-") in (None, "")))
 
-    want = [p for p in PAGES if p == "market" or failed(pages.get(p))]
     bids = [b.borrower_id for b in desk.borrowers]
-    jobs = [("read_page", {"page": p}) for p in want]
+    jobs = [("read_page", {"page": p}) for p in PAGES]
     done = {b.borrower_id for b in desk.borrowers if closed(b) and accounts.get(b.borrower_id)}
     jobs += [("read_file", {"borrower": bid}) for bid in bids]
     jobs += [("read_statement", {"borrower": bid}) for bid in bids if bid not in done]     # a closed account has no new lines
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         got = list(pool.map(read, jobs))
-    for p, page in zip(want, got):
+    for p, page in zip(PAGES, got):
         if not failed(page) or p not in pages:
+            if runlog and not failed(page) and not failed(pages.get(p)) and shape.to_text(page) != shape.to_text(pages[p]):
+                runlog.step("page_changed", week=week, page=p)
             pages[p] = page
     byjob = {(j[0], j[1].get("borrower")): g for j, g in zip(jobs, got)}
     records = {bid: {"file": byjob[("read_file", bid)],

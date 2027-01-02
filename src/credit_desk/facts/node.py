@@ -45,7 +45,7 @@ def weeks_wanted(ctx: DeskContext, week: int, borrowers: int) -> list[int]:
     most = ctx.extras.get("max_calls")
     quarter = int((ctx.policy.get("quarter") or {}).get("weeks", 13))
     extra = borrowers * (last // max(1, statement_weeks(ctx)) + 2)
-    if not cfg.get("last_year", True) or (most and most < quarter * (3 * borrowers + 5) + extra):
+    if not cfg.get("last_year", True) or (most and most < quarter * (3 * borrowers + 7) + extra):
         last = -999
     return weeks_to_read(week, back, last, trend, earliest)
 

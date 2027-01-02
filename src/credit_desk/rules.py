@@ -87,14 +87,16 @@ def about_security(handbook: str, closed_files: str) -> dict[str, float]:
 
 
 def learn(ctx: Any, handbook: str, closed_files: str = "") -> dict[str, dict[str, Any]]:
-    """Put the handbook's numbers over the fallbacks in this run's policy; says where each came from."""
+    """Put the handbook's numbers over the fallbacks in this run's policy; says where each came from.
+    Runs every week: a rule the page no longer states goes back to its fallback."""
     found = from_handbook(handbook)
     out: dict[str, dict[str, Any]] = {}
     keys = [(p, k) for p, k, *_ in HANDBOOK] + [("allocation", "suppliers_wait_pct"), ("outlook", "weeks")]
+    config = ctx.extras.setdefault("rules_from_config", {(p, k): (ctx.policy.get(p) or {}).get(k) for p, k in keys})
     for part, key in keys:
-        have = (ctx.policy.get(part) or {}).get(key)
-        if (part, key) in found:
-            ctx.policy[part] = {**(ctx.policy.get(part) or {}), key: found[(part, key)]}
+        have = config[(part, key)]
+        if (part, key) in found or have is not None:
+            ctx.policy[part] = {**(ctx.policy.get(part) or {}), key: found.get((part, key), have)}
         out[f"{part}.{key}"] = {"value": found.get((part, key), have), "fallback": have,
                                 "from": "handbook" if (part, key) in found else "config"}
     ctx.policy["security"] = about_security(handbook, closed_files)
