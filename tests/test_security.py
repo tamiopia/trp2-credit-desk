@@ -54,6 +54,18 @@ def test_the_judge_has_to_say_no_and_cite_records(ctx, kw):
     assert reasons_against("B01", st, ctx) == ["the judge doesn't say the loan can't be repaid from the business"]
 
 
+def test_a_plain_failing_sign_needs_no_word_from_the_judge_but_still_time_a_gain_and_no_harm_to_others(ctx):
+    remember(ctx, "signs", "B01", {"kind": "failing"})
+    unsure = [judgment("B01", 5000, outlook=95, can_repay="yes")]
+    ask = lambda **kw: reasons_against("B01", {**lost(ctx, **{"path": (), "sales": 800.0, **kw}), "judgments": unsure}, ctx)  # noqa: E731
+    assert ask() == []
+    assert "could stop" in ask(weeks_over=3)[0]
+    assert "regularly pays B02" in ask(name="B02 Trading")[0]
+    assert "isn't stated" in ask(handbook="")[0]
+    remember(ctx, "signs", "B01", {"kind": "sound"})
+    assert len(ask()) == 3                                       # the judge, the forecast and the cost in sales count again
+
+
 def test_a_limit_we_cut_does_not_make_the_loan_a_lost_one(ctx):
     st = lost(ctx, limit=5100.0, path=(5200, 5300, 5500))
     remember(ctx, "first_limit", "B01", {"limit": 6000.0})

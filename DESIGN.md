@@ -16,7 +16,7 @@ tick -> intake -> facts -> reconciler -> chains -> zombie -> judge -> allocator 
 | Notes reader (small model) | none | one officer visit's text (about 1 KB) and its record id | other records, other borrowers |
 | Reconciler, chains, zombie | none | facts and signals in code | model calls |
 | Judge (main model) | none | ONE borrower: desk row, signals, last 8 statement weeks, file (≤1.8 KB), settled disagreements, zombie flags, chain neighbours' limits and trends, last week's memory note, last visit, handbook (≤3 KB), closed files and market (≤1.2 KB each); about 8 to 12 KB | the funds total, other borrowers' raw records, earlier weeks' full history |
-| Allocator | none | all proposals, outlooks, desk funds | model calls, raw records |
+| Allocator | none | outlooks, signs, forecasts, statement lines between borrowers and for whole lots, market prices, desk funds | model calls, the judge's proposed limits |
 | Guard | none | allocations, desk funds and capital, groups, `config/policy.yaml` | model calls |
 | Escalation | none | verdicts, judge confidence, `config/escalation.yaml` | model calls |
 | Scheduler | credit_set_limit, credit_ask_security, credit_send_officer, credit_file_outlook | verdicts, held moves, visit values, outlooks | anything not decided this week |

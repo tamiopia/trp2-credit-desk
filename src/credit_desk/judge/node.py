@@ -13,6 +13,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .. import signs
 from ..forecast import YEAR
 from ..memory.node import recall
 from ..risk import left, squeezed, stopped as is_stopped
@@ -153,6 +154,13 @@ def _judge_one(state: DeskState, ctx: DeskContext, bid: str, schema: dict, model
     return j, cost, None
 
 
+def judge_again(state: DeskState, ctx: DeskContext, bid: str):
+    """(judgment, cost, error) for one borrower, with what is known of it by now."""
+    with_explain = feature(ctx.settings, "borrower_explanation")
+    return _judge_one(state, ctx, bid, explain.extend_schema(BASE_SCHEMA) if with_explain else BASE_SCHEMA,
+                      ctx.settings.get("models", {}).get("judge", "groq:openai/gpt-oss-120b"), with_explain)
+
+
 def node(state: DeskState, ctx: DeskContext) -> dict:
     if state.get("skip") or not state.get("desk"):
         return {"judgments": []}
@@ -163,7 +171,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
     workers = int((ctx.settings.get("llm") or {}).get("parallel", 4))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         results = list(pool.map(lambda b: _judge_one(state, ctx, b, schema, model, with_explain), bids))
-    judgments = [r[0] for r in results]
+    judgments = signs.apply(state, ctx, [r[0] for r in results])
     costs = [r[1] for r in results if r[1]]
     errors = [r[2] for r in results if r[2]]
     if ctx.runlog:

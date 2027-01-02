@@ -2,22 +2,25 @@
 # lives in a prompt. Lines marked (run) are fallbacks: the desk reads that rule from the run's own
 # handbook, tools or refusals (src/credit_desk/rules.py) and uses this only when it isn't stated.
 
-allocation:                   # who gives way when money is short: the riskiest first, healthy borrowers last
-  risky_outlook_pct: 35       # an outlook at or above this is weak, as is any week over the limit or supplier waiting
-  healthy_buffer_pct: 25      # a healthy borrower keeps the most it drew in the last 8 weeks plus this...
-  healthy_opening_pct: 15     # ...or plus this share of its first limit, if that is more
-  squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
-  growth_use_pct: 80          # a raise for growth only for a borrower using at least this share of its limit
-  support_below_outlook_pct: 85   # one short of its limit is carried in steps below this outlook, and let go above it...
-  support_most_pct: 25        # ...up to this much over its first limit in all
-  stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
-  need_weeks_ahead: 3         # limits are set for the most a borrower is forecast to need in this many weeks...
+allocation:                   # limits follow what each borrower is forecast to need, inside the desk's funds
+  need_weeks_ahead: 3         # needs are met this many weeks ahead: everybody's next week first, then the sound, then the doubtful
+  close_buffer_pct: 2         # over the forecast, for everyone...
+  need_buffer_pct: 10         # ...and for the sound: next week's before anybody's later weeks, the rest after lots that pay
+  weak_buffer_pct: 5          # the same for the doubtful
+  risky_outlook_pct: 35       # an outlook at or above this is doubtful, unless a plain sign says it is sound
+  support_below_outlook_pct: 85   # a doubtful one is raised only once it is short, and above this outlook after everybody else in each step...
+  support_most_pct: 25        # ...up to this much over its first limit in all, and what its buyers on our book leave it
   freeze_lead_weeks: 4        # this many weeks before limits freeze, they are set for the need up to the valuation
-  need_buffer_pct: 10         # ...plus this; when funds stay short even healthy borrowers keep no more than that
-  funds_weeks_ahead: 1        # room is freed early enough to be inside the desk's funds this many weeks on
+  recovered_pct: 30           # share of a stopped borrower's loan that comes back (closed files: 15 to 46)
+  lot_least_pct: 10           # a payment of at least this share of the first limit can be a whole lot
+  passed_on_pct: 70           # of what a borrower makes its suppliers wait for, the part that falls on its supplier on our book
+  unpaid_weeks: 3             # when it stops, deliveries never paid (closed file 4)...
+  unsold_pct: 46              # ...then the share of them its supplier can't sell to others...
+  unsold_weeks: 9             # ...until this many weeks after the stop
+  squeeze_weeks: 8            # pressure on a limit we cut in this many weeks counts as ours, not as distress
+  stops_after_weeks_over: 5   # (run) weeks running over its limit after which a borrower stops trading
   suppliers_wait_pct: 10      # (run) share of its first limit a borrower can owe suppliers before it runs over the limit
   trend_weeks: 4              # how long a borrower's recent pace of borrowing is carried on, over its season
-  weak_buffer_pct: 5          # a weak borrower keeps what it has drawn plus this
 
 quarter:
   weeks: 13                   # (run) weeks in which limits can be set
@@ -50,6 +53,22 @@ officer:
   revisit_weeks: 2            # a borrower isn't visited again within this many weeks...
   same_report_weeks: 6        # ...or this many, when its last two reports said the same
   never_visited_bonus: 0.3    # added to the judge's visit value (0 to 1) for one not visited yet
+
+signs:                        # facts a closed file gives a lesson on, checked in code (src/credit_desk/signs.py)
+  round_trip_weeks: 8         # one company paying in and being paid...
+  round_trip_gap_pct: 15      # ...sums this close...
+  round_trip_most_pct: 60     # ...in at least this share of those weeks
+  cash_out_words: ["cash.*head office", "head office.*cash"]
+  # the officer's note is read by these two; one they don't fit is read by the small model (config/prompts/papers_reader.md)
+  unapproved_words: ["(n't|not) (yet )?(countersigned|approved|signed)", "unsigned"]
+  approved_words: ["approved certificate", "bank slip"]
+  customer_going_pct: 70      # its main customer pays at most this share of what it did: money for something new comes in steps
+  walk_in_words: ["counter", "walk-?in"]    # closed file 8: sales over the counter falling month after month...
+  walk_in_fall_to_pct: 85     # ...to at most this share of a year ago
+  payer_fall_to_pct: 50       # its main payer pays at most this share of what it did: the officer goes there first
+  first_step_pct: 10          # share of what a doubted borrower asked that it gets first (closed files 2 and 3)
+  failing_outlook_pct: 95     # the chance of stopping filed for a failing sign, at least
+  sound_outlook_pct: 10       # and for a sound one, at most
 
 zombie:
   inflow_fall_pct: -15        # money in down at least this much over 4 weeks...

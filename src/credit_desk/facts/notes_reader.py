@@ -5,6 +5,7 @@ point to record ids it was given. Anything else the model writes is dropped here
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..schemas import CallCost, NoteReading, RawEvent
@@ -60,3 +61,26 @@ def read_note(note: RawEvent, ctx: DeskContext, fields: list[str] | None = None)
     cost = CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out,
                     cost_usd=res.cost_usd)
     return reading, cost
+
+
+PAPERS = ["paid", "approved", "not_approved", "promised", "none"]
+
+
+def read_papers(text: str, ctx: DeskContext) -> tuple[str | None, CallCost | None]:
+    """What an officer's note shows of the money a business waits for. None when the policy's own words settle it
+    (signs.py reads those), or the model can't say. The notes come in a few fixed wordings, so the model only
+    reads one that none of the words fit."""
+    cfg = ctx.policy.get("signs") or {}
+    known = [*(cfg.get("unapproved_words") or []), *(cfg.get("approved_words") or [])]
+    if ctx.llm is None or not text or any(re.search(w, text, re.I) for w in known):
+        return None, None
+    schema = {"type": "object", "additionalProperties": False, "required": ["papers"],
+              "properties": {"papers": {"type": "string", "enum": PAPERS}}}
+    try:
+        res = ctx.llm.complete_json(model=ctx.settings.get("models", {}).get("notes_reader", "groq:openai/gpt-oss-20b"),
+                                    system=load_prompt("papers_reader"), user={"note": text}, schema=schema, name="papers")
+    except Exception:
+        return None, None
+    said = res.data.get("papers")
+    return (said if said in PAPERS else None), CallCost(part="notes_reader", model=res.model, tokens_in=res.tokens_in,
+                                                        tokens_out=res.tokens_out, cost_usd=res.cost_usd)

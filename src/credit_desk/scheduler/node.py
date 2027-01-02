@@ -1,8 +1,8 @@
 """Scheduler: sends the week's moves, each once.
 
 Order: limits that go down first (they free funds), then the rest; security only where
-every condition in security.py holds, at most the harsh steps left in the window; two officer visits to the borrowers where a visit could change the
-call most, those never visited first and repeats of an unchanged report last; outlooks in the weeks set in policy.yaml.
+every condition in security.py holds, at most the harsh steps left in the window; outlooks in the weeks set in policy.yaml.
+The officer's visits went out before (visits/node.py), so their reports count in these moves.
 A limit that stays as it is isn't sent, and nothing goes to a borrower that stopped trading: the
 run closes its file, and each call costs time the week doesn't have.
 Every write has an idempotency key kept in memory (SQLite), so a repeat tick, a retry or a restart
@@ -77,23 +77,6 @@ def plan(state: DeskState, ctx: DeskContext) -> list[ScheduledAction]:
         acts.append(ScheduledAction(action_id=f"{tick}:ask_security:{bid}", subject_id=bid, action="ask_security",
                                     run_at_tick=tick, idempotency_key=idempotency_key("ask_security", bid), harsh=True,
                                     reason=(j.rationale or "risk is rising")[:1000]))
-    visits = int((ctx.policy.get("officer") or {}).get("visits_per_week", 2))
-    from ..memory.node import search
-
-    visits -= sum(1 for v in search(ctx, "visits", limit=1000) if int(v.get("week") or -1) == week)
-    cfg = ctx.policy.get("officer") or {}
-    again, again_same, new = int(cfg.get("revisit_weeks", 2)), int(cfg.get("same_report_weeks", 6)), float(cfg.get("never_visited_bonus", 0.3))
-    cands = []
-    for bid, j in js.items():
-        last = recall(ctx, "visits", bid)
-        if last and week - int(last.get("week") or -99) < (again_same if last.get("same") else again):
-            continue
-        if closed(desk.row(bid)):
-            continue
-        cands.append((j.visit_value + (0.2 if j.source == "fallback" else 0) + (0 if last else new), bid))
-    for _, bid in sorted(cands, reverse=True)[:max(0, visits)]:
-        acts.append(ScheduledAction(action_id=f"{tick}:send_officer:{bid}", subject_id=bid, action="send_officer",
-                                    run_at_tick=tick, idempotency_key=idempotency_key(tick, "send_officer", bid)))
     weeks = [int(w) for w in (ctx.policy.get("outlook") or {}).get("weeks", [2, 6, 10])]
     if week in weeks and js:
         chances = {bid: round(j.outlook_pct, 1) for bid, j in sorted(js.items())}
@@ -131,6 +114,9 @@ def send(act: ScheduledAction, ctx: DeskContext) -> ScheduledAction:
         first = was["from"] if was and was["standing"] == "healthy" == act.args["standing"] else act.args["from"]
         remember(ctx, "cuts", act.subject_id, {"week": int(act.run_at_tick[1:]), "from": max(first, act.args["from"]),
                                                "standing": act.args["standing"]})
+    if (act.action == "set_limit" and (act.amount or 0) > (act.args.get("from") or 0) + 0.5
+            and (recall(ctx, "step_due", act.subject_id) or {}).get("week") == int(act.run_at_tick[1:])):
+        remember(ctx, "first_step", act.subject_id, {"week": int(act.run_at_tick[1:])})     # from here its account shows what it did with the money
     if act.harsh:
         remember(ctx, "harsh", act.idempotency_key, {"week": int(act.run_at_tick[1:])})
     if act.action == "ask_security":
@@ -147,7 +133,7 @@ def node(state: DeskState, ctx: DeskContext) -> dict:
         return {"scheduled": []}
     acts = plan(state, ctx)
     errors = []
-    done = []
+    done = list(state.get("visited") or [])
     for a in acts:
         try:
             done.append(send(a, ctx))

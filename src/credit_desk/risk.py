@@ -42,8 +42,13 @@ def squeezed(row: Any, ctx: DeskContext) -> float | None:
 
 
 def standing(row: Any, outlook: float, ctx: DeskContext) -> str:
+    from .memory.node import recall
+
     if closed(row):
         return "closed"
+    sign = (recall(ctx, "signs", row.borrower_id) or {}).get("kind")
+    if sign:                                    # plain in the records (signs.py)
+        return "weak" if sign == "failing" else "healthy"
     if squeezed(row, ctx):
         return "healthy"
     risky = float((ctx.policy.get("allocation") or {}).get("risky_outlook_pct", 35))

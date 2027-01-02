@@ -38,7 +38,7 @@ def test_moves_are_sent_once_cuts_first_held_at_old(ctx):
     assert limits[0] == ("B02", 5500)                            # the cut goes first
     assert "B03" not in dict(limits)                             # escalated: held at the current limit, so nothing to send
     kinds = [a.action for a in sent]
-    assert kinds.count("send_officer") == 2 and "file_outlook" in kinds and "ask_security" in kinds
+    assert "send_officer" not in kinds and "file_outlook" in kinds and "ask_security" in kinds
     n = len(fd.calls)
     again = node(setup(), ctx)["scheduled"]                      # same week again: nothing new goes out
     assert len(fd.calls) == n and all(a.result == "already sent" for a in again)
@@ -56,7 +56,7 @@ def test_nothing_is_sent_to_a_borrower_that_stopped_or_for_a_limit_that_stays(ct
     st["desk"].row("B01").status = "stopped trading"
     st["verdicts"][1].amount = 6000                              # B02 keeps its limit
     sent = node(st, ctx)["scheduled"]
-    assert [(a.action, a.subject_id) for a in sent] == [("send_officer", "B02"), ("send_officer", "B03")]
+    assert sent == []                                            # visits go out earlier (visits/node.py)
 
 
 def asking(week, outlooks, **rows):
@@ -92,15 +92,3 @@ def test_the_reason_sent_fits_the_move_that_is_sent(ctx):
     why = {a.subject_id: a.reason for a in node(st, ctx)["scheduled"] if a.action == "set_limit"}
     assert why["B02"] == "Limit cut from 6000 to 5500: unused room freed"
     assert why["B01"] == "Limit raised from 6000 to 6500: raise, steady"
-
-
-def test_visits_go_to_the_unvisited_before_a_repeat_of_the_same_report(ctx):
-    ctx.tools = FakeDesk(seed=1, n=5)
-    ctx.tools._t_send_officer = lambda **_: {"seen": "the same as ever"}
-    seen = []
-    for week in range(1, 7):
-        st = asking(week, {f"B0{i}": 50 for i in range(1, 6)})
-        for j in st["judgments"]:
-            j.visit_value = 0.5 if j.subject_id in ("B01", "B02") else 0.3
-        seen.append({a.subject_id for a in node(st, ctx)["scheduled"] if a.action == "send_officer"})
-    assert seen[0] == {"B01", "B02"} and seen[0] | seen[1] | seen[2] == {"B01", "B02", "B03", "B04", "B05"}
